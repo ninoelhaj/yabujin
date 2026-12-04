@@ -1,0 +1,266 @@
+import { isPrivateCall, requestCallState } from "../calls.js";
+import { sanitizeQuery } from "../security/sanitize.js";
+
+const SNOWFLAKE = /^\d{15,21}$/;
+const SEEK_LIMIT = 24 * 3_600;
+const BAN_HOURS = new Set([0, 1, 24, 168]);
+const HOUR_MS = 3_600_000;
+const CALL_SYNC_MS = 1_500;
+const CALL_SYNC_STEP_MS = 150;
+const MAX_CALL_PROBES = 10;
+const INTERNAL_ERRORS = new Set(["TypeError", "ReferenceError", "RangeError", "SyntaxError"]);
+
+const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+export class ActionError extends Error {}
+
+export function userFacing(error) {
+  if (error instanceof ActionError || INTERNAL_ERRORS.has(error?.name)) return error;
+  return new ActionError(String(error?.message ?? error).slice(0, 200));
+}
+
+function userId(payload) {
+  const id = String(payload?.id ?? "").trim();
+  if (!SNOWFLAKE.test(id)) throw new ActionError("ID Discord invalide : 15 à 21 chiffres.");
+  return id;
+}
+
+function ownerCall(client, ownerIds) {
+  for (const id of ownerIds) {
+    const channelId = client.voiceStates?.cache?.get(id)?.channelId;
+    const channel = channelId ? client.channels?.cache?.get(channelId) : null;
+    if (isPrivateCall(channel)) return channel;
+  }
+  return null;
+}
+
+function newestFirst(first, second) {
+  const left = BigInt(SNOWFLAKE.test(first.lastMessageId ?? "") ? first.lastMessageId : 0);
+  const right = BigInt(SNOWFLAKE.test(second.lastMessageId ?? "") ? second.lastMessageId : 0);
+  return left === right ? 0 : left > right ? -1 : 1;
+}
+
+export function sharedPrivateChannels(client, ownerIds) {
+  const owners = new Set(ownerIds);
+  return [...(client.channels?.cache?.values?.() ?? [])]
+    .filter((channel) => isPrivateCall(channel) && (owners.has(channel.recipient?.id) || [...(channel.recipients?.keys?.() ?? [])].some((id) => owners.has(id))))
+    .sort(newestFirst)
+    .slice(0, MAX_CALL_PROBES);
+}
+
+export async function voiceChannelFor(worker, ownerIds, allowedGuildIds = [], { privateCalls = true, syncMs = CALL_SYNC_MS } = {}) {
+  const { client, player } = worker;
+  if (player.channelId) {
+    const current = client.channels?.cache?.get(player.channelId);
+    if (current) return current;
+  }
+  for (const guild of client.guilds?.cache?.values?.() ?? []) {
+    if (allowedGuildIds.length && !allowedGuildIds.includes(guild.id)) continue;
+    for (const id of ownerIds) {
+      const channel = guild.voiceStates?.cache?.get(id)?.channel;
+      if (channel) return channel;
+    }
+  }
+  if (!privateCalls) return null;
+  const known = ownerCall(client, ownerIds);
+  if (known) return known;
+  const candidates = sharedPrivateChannels(client, ownerIds);
+  if (candidates.length === 0) return null;
+  for (const channel of candidates) requestCallState(client, channel);
+  for (let waited = 0; waited < syncMs; waited += CALL_SYNC_STEP_MS) {
+    await delay(CALL_SYNC_STEP_MS);
+    const found = ownerCall(client, ownerIds);
+    if (found) return found;
+  }
+  return null;
+}
+
+function clock(seconds) {
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+export function createActions({ fleet, access, guard, screen, maxVolume, restart = null, resolver = null, library = null, limits = null, ownerIds = [], allowedGuildIds = [], privateCalls = true }) {
+  const log = (action, detail = "") => screen.event("shield", "dashboard", action, detail);
+  const requester = { id: ownerIds[0] ?? "dashboard", name: "dashboard", username: "dashboard" };
+
+  function workerOf(payload) {
+    const index = Number(payload?.account);
+    const worker = Number.isInteger(index) ? fleet.workers.find((entry) => entry.index === index) : null;
+    if (!worker) throw new ActionError("Compte introuvable.");
+    return worker;
+  }
+
+  async function playable(worker) {
+    if (!resolver || !limits) throw new ActionError("Lecture depuis le dashboard indisponible.");
+    const channel = await voiceChannelFor(worker, ownerIds, allowedGuildIds, { privateCalls });
+    if (!channel) throw new ActionError(privateCalls ? "Rejoins un salon vocal ou un appel (MP ou groupe avec le bot) sur Discord : le bot viendra t'y rejoindre." : "Rejoins un salon vocal de serveur sur Discord : les appels privés sont coupés (ALLOW_PRIVATE_CALLS).");
+    if (worker.player.room <= 0) throw new ActionError(`File pleine (${limits.maxQueue} max).`);
+    return channel;
+  }
+
+  async function resolveAndQueue(player, channel, request, mode, now) {
+    const expanded = await resolver.expand(request, mode, Math.min(limits.maxPlaylistItems, player.room));
+    if (!expanded.items.length) throw new ActionError("Rien trouvé.");
+    await player.connect(channel);
+    const items = expanded.items.map(({ request: itemRequest, track }) => ({ mode, origin: request, request: itemRequest, track, requester, channel: null }));
+    return { expanded, items, ...player.enqueue(items, { front: now }) };
+  }
+
+  async function queueRequest(worker, request, mode, now, label) {
+    const channel = await playable(worker);
+    const { player } = worker;
+    const { expanded, items, added, position } = await resolveAndQueue(player, channel, request, mode, now).catch((error) => {
+      player.idleSoon();
+      throw userFacing(error);
+    });
+    if (now && player.current && player.current !== items[0]) player.skip();
+    const title = expanded.title ?? items[0].track.title ?? label;
+    log(`${now ? "lecture" : "ajout"} · ${worker.label}`, `${title}${added > 1 ? ` · ${added} titres` : ""}`);
+    if (added > 1) return `${added} titres ${now ? "lancés" : "ajoutés à la file"} : ${title}`;
+    if (now || position === 0) return `Lecture : ${title}`;
+    return `Ajouté en position ${position} : ${title}`;
+  }
+
+  function seekable(worker) {
+    const { player } = worker;
+    if (!player.current) throw new ActionError("Rien en lecture sur ce compte.");
+    if (!player.seekable) throw new ActionError("Impossible de se déplacer dans un direct ou une vidéo TikTok.");
+    return player;
+  }
+
+  const handlers = {
+    "player.skip"(payload) {
+      const worker = workerOf(payload);
+      const title = worker.player.current?.track?.title ?? "";
+      if (!worker.player.skip()) throw new ActionError("Rien en lecture sur ce compte.");
+      log(`skip · ${worker.label}`, title);
+      return "Titre passé.";
+    },
+    "player.stop"(payload) {
+      const worker = workerOf(payload);
+      if (!worker.player.isBusy) throw new ActionError("Rien à arrêter sur ce compte.");
+      worker.player.stop();
+      log(`stop · ${worker.label}`, "file vidée");
+      return "Lecture arrêtée, file vidée.";
+    },
+    "player.leave"(payload) {
+      const worker = workerOf(payload);
+      if (!worker.player.channelId) throw new ActionError("Ce compte n'est pas en vocal.");
+      worker.player.leave();
+      log(`quitte le vocal · ${worker.label}`);
+      return "Vocal quitté.";
+    },
+    async "player.volume"(payload) {
+      const worker = workerOf(payload);
+      const volume = Number(payload?.volume);
+      if (!Number.isInteger(volume) || volume < 0 || volume > maxVolume) {
+        throw new ActionError(`Volume entre 0 et ${maxVolume} %.`);
+      }
+      await worker.player.setVolumePercent(volume);
+      log(`volume · ${worker.label}`, `${volume} %`);
+      return `Volume à ${volume} %.`;
+    },
+    async "player.play"(payload) {
+      const worker = workerOf(payload);
+      const mode = payload.mode === "video" ? "video" : "music";
+      const request = sanitizeQuery(String(payload.query ?? ""), { isOwner: true, maxLength: limits?.maxQueryLength ?? 300 });
+      if (request.error) throw new ActionError(request.error);
+      return queueRequest(worker, request, mode, Boolean(payload.now), request.value);
+    },
+    async "player.playFile"(payload) {
+      if (!library) throw new ActionError("Bibliothèque indisponible.");
+      const worker = workerOf(payload);
+      const { file, kind, name } = await library.resolve(payload.file);
+      const mode = payload.mode === "music" || payload.mode === "video" ? payload.mode : kind;
+      return queueRequest(worker, { kind: "file", value: file, trusted: true }, mode, Boolean(payload.now), name);
+    },
+    "player.seek"(payload) {
+      const player = seekable(workerOf(payload));
+      const seconds = Number(payload.seconds);
+      if (!Number.isFinite(seconds) || seconds < 0 || seconds > SEEK_LIMIT) throw new ActionError("Position invalide.");
+      if (!player.seek(seconds)) throw new ActionError("Déplacement impossible pour l'instant, réessaie.");
+      return `Lecture à ${clock(seconds)}.`;
+    },
+    "player.pause"(payload) {
+      const worker = workerOf(payload);
+      const player = seekable(worker);
+      if (player.paused) return "Déjà en pause.";
+      if (!player.pause()) throw new ActionError("Pause impossible pour l'instant, réessaie.");
+      log(`pause · ${worker.label}`, player.current?.track?.title ?? "");
+      return "En pause.";
+    },
+    "player.resume"(payload) {
+      const worker = workerOf(payload);
+      if (!worker.player.resume()) throw new ActionError("Rien en pause sur ce compte.");
+      log(`reprise · ${worker.label}`, worker.player.current?.track?.title ?? "");
+      return "Lecture reprise.";
+    },
+    async "library.remove"(payload) {
+      if (!library) throw new ActionError("Bibliothèque indisponible.");
+      const name = await library.remove(payload.file);
+      log("fichier supprimé", name);
+      return `${name} supprimé.`;
+    },
+    "access.allow"(payload) {
+      const id = userId(payload);
+      const role = access.role(id);
+      if (role === "owner") throw new ActionError("C'est un owner, il a déjà tous les droits.");
+      if (role === "banned") throw new ActionError("Cet ID est blacklisté : débannis-le d'abord.");
+      if (role === "member") throw new ActionError("Déjà dans la whitelist.");
+      access.allow(id, "dashboard");
+      log("whitelist · ajout", id);
+      return "Ajouté à la whitelist.";
+    },
+    "access.disallow"(payload) {
+      const id = userId(payload);
+      if (!access.disallow(id)) throw new ActionError("Cet ID n'est pas dans la whitelist.");
+      log("whitelist · retrait", id);
+      return "Retiré de la whitelist.";
+    },
+    "access.ban"(payload) {
+      const id = userId(payload);
+      const hours = Number(payload?.hours);
+      if (!BAN_HOURS.has(hours)) throw new ActionError("Durée invalide.");
+      const reason = String(payload?.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || null;
+      if (!access.blacklist(id, { by: "dashboard", reason, until: hours ? Date.now() + hours * HOUR_MS : null })) {
+        throw new ActionError("Impossible de blacklister un owner.");
+      }
+      let removed = 0;
+      for (const worker of fleet.workers) {
+        try {
+          removed += worker.player.removeBy(id);
+        } catch {}
+      }
+      log("blacklist · ajout", `${id} · ${hours ? `${hours} h` : "définitif"}${removed ? ` · ${removed} retirés de la file` : ""}`);
+      return removed ? `Blacklisté, ${removed} titre${removed > 1 ? "s" : ""} retiré${removed > 1 ? "s" : ""} de la file.` : "Blacklisté.";
+    },
+    "access.unban"(payload) {
+      const id = userId(payload);
+      if (!access.unblacklist(id)) throw new ActionError("Cet ID n'est pas dans la blacklist.");
+      log("blacklist · retrait", id);
+      return "Retiré de la blacklist.";
+    },
+    "access.unmute"(payload) {
+      const id = userId(payload);
+      if (!guard.isMuted(id)) throw new ActionError("Cet ID n'est pas réduit au silence.");
+      guard.reset(id);
+      log("silence levé", id);
+      return "Silence levé.";
+    },
+    "system.restart"() {
+      if (!restart) throw new ActionError("Relance impossible d'ici : lance le bot avec Yabujin.bat.");
+      log("redémarrage demandé", "relance immédiate par Yabujin.bat");
+      restart();
+      return "Redémarrage du bot…";
+    },
+  };
+
+  return {
+    async run(name, payload) {
+      const handler = typeof name === "string" && Object.hasOwn(handlers, name) ? handlers[name] : null;
+      if (!handler) throw new ActionError("Action inconnue.");
+      return handler(payload && typeof payload === "object" ? payload : {});
+    },
+  };
+}

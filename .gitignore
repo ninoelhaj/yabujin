@@ -1,0 +1,17 @@
+node_modules/
+.env
+data/
+vendor/
+/out-*.mkv
+/out-*.nut
+.claude/
+__pycache__/
+apercus-son/
+/apercus-rouge/*
+!/apercus-rouge/aide.webp
+!/apercus-rouge/lecture.webp
+!/apercus-rouge/fiche.webp
+!/apercus-rouge/whowas.webp
+/assets/fonts/ClashDisplay-*.ttf
+/assets/fonts/Satoshi-*.ttf
+/assets/fonts/AceRecords-Regular.ttf

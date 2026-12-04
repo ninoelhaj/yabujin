@@ -1,0 +1,25 @@
+{
+  "name": "yabujin",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec \"test/**/*.test.js\"",
+    "assets": "python scripts/lettrage.py && node scripts/build-assets.js && node scripts/build-neige.js && node scripts/build-visuels.js",
+    "visuels": "node scripts/build-neige.js && node scripts/build-visuels.js",
+    "readme": "node scripts/build-readme.js",
+    "page": "node scripts/build-profil.js && node scripts/build-page.js",
+    "pp": "node scripts/build-pp.js",
+    "yt-dlp": "python -m pip install --upgrade --target vendor/python \"yt-dlp[default,curl-cffi]\""
+  },
+  "dependencies": {
+    "@dank074/discord-video-stream": "^7.0.0",
+    "@lng2004/discord.js-selfbot-v13": "^3.7.2",
+    "sharp": "^0.35.5"
+  }
+}
