@@ -650,7 +650,7 @@ export const view = {
         id: person.id,
         name,
         handle,
-        tag: person.tag,
+        tag: person.role === "owner" ? "OWNER" : person.tag,
         tagBadge: person.tagBadge,
         avatar: person.avatar,
         banner: person.banner,

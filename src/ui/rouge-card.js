@@ -1340,17 +1340,19 @@ async function profileCard(person, context, width, height) {
   const textLeft = PAD + size + 28;
   const textWidth = width - textLeft - PAD;
   const pick = (name) => person.tiles?.find((tile) => tile.label === name)?.value ?? null;
-  const [face, name, handle, stats, tag] = await Promise.all([
+  const [face, name, handle, stats, tag, mark] = await Promise.all([
     circle(avatar, size),
     write(upper(cut(person.name, 26)), TYPE.display, 32),
     person.handle ? write(cut(person.handle, 48), TYPE.regular, 14.5, { color: RED.soft }) : null,
     statRow([["Commandes", pick("Commandes")], ["Sons", pick("Sons demandés")], ["Noms", pick("Noms portés")], ["Serveurs", pick("Serveurs en commun")], ["Notes", pick("Notes")]].filter(([, value]) => value !== null), textWidth, 1, { valueSize: 30, labelFirst: false }),
     person.tag ? write(person.tag, TYPE.semibold, 12, { spacing: 1.5 }) : null,
+    emblem(context, 34),
   ]);
   const layers = [];
   put(layers, face, PAD, (height - size) / 2);
   const nameTop = PAD - name.cap;
   put(layers, name, textLeft, nameTop);
+  put(layers, mark, textLeft + name.width + 12, nameTop + (name.cap + name.base) / 2 - mark.height / 2);
   put(layers, icon, width - PAD - icon.width, nameTop + (name.cap + name.base) / 2 - icon.height / 2);
   if (handle) {
     const handleTop = nameTop + name.base + 12 - handle.cap;
@@ -1396,7 +1398,10 @@ async function sideCard(person, context, width, height) {
   ]);
   const layers = [];
   const railFaded = await faded(rail, [0.05, 0.95]);
-  put(layers, railFaded, width - PAD - railFaded.width + railFaded.edge, PAD + 60);
+  const railLeft = width - PAD - railFaded.width + railFaded.edge;
+  put(layers, railFaded, railLeft, PAD + 60);
+  const railMark = await emblem(context, 46);
+  put(layers, railMark, railLeft + (railFaded.width - railFaded.edge - railMark.width) / 2, PAD + 60 + railFaded.height + 14);
   put(layers, mark, PAD, PAD);
   put(layers, who, width - PAD - who.width, PAD + mark.height / 2 - (who.cap + who.base) / 2);
   const glowTop = PAD + mark.height + 26;
