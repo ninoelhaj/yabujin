@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="assets/profil.svg" alt="Yabujin : en-tête, mains gantées de rouge, ruban doré, projets Paperasse et Crochetage, avec un mille-pattes qui parcourt toute la page" width="100%">
+  <img src="assets/pp/banniere.png" alt="Bannière de Yabujin : soldat au masque de crâne" width="100%">
+</p>
+
+<p align="center">
+  <img src="assets/titres/yabujin.png" alt="Yabujin" width="300">
 </p>
 
 <p align="center">
@@ -827,7 +831,7 @@ Les tests de rendu et d'extraction ont besoin de ffmpeg et du module Python yt-d
 
 | Fichier | Usage |
 |---|---|
-| `assets/profil.svg` | Page animée en haut de ce README (mains gantées, ruban doré, projets, mille-pattes) |
+| `assets/profil.svg` | Page animée (mains gantées, ruban doré, mille-pattes), source de `assets/page/` |
 | `assets/page/` | En-tête animé de cette page, découpé pour les réponses en page README |
 | `assets/banniere.svg` | Ancien opening animé : aurores boréales vertes, dévoilement, halo, scintillement des gemmes |
 | `assets/readme.svg` | Ancienne présentation animée du README |
