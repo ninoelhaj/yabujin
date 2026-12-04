@@ -1,6 +1,7 @@
 const JOINER = String.fromCharCode(0x2060);
 const STRAIGHT_DOWN = "TVWY";
 const PUNCTUATION = ".,";
+const WORD_GAP = 0.12;
 
 const PAIRS = new Map([
   ["AV", -0.075], ["VA", -0.075], ["AW", -0.055], ["WA", -0.055], ["AY", -0.075], ["YA", -0.075], ["AT", -0.07], ["TA", -0.07],
@@ -76,6 +77,11 @@ export function kernDisplay(markup, size) {
       return token.tag;
     }
     const foreign = spans.includes(true);
+    if (!foreign && token.char === " " && previous !== null && previous !== " ") {
+      previous = token.char;
+      changed = true;
+      return `<span letter_spacing="${Math.round(WORD_GAP * size * 1024)}">${token.text}</span>`;
+    }
     const amount = foreign || previous === null ? 0 : kerningOf(`${previous}${token.char}`);
     previous = foreign ? null : token.char;
     const shift = Math.round(amount * size * 1024);

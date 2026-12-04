@@ -8,10 +8,10 @@ vendor/
 __pycache__/
 apercus-son/
 /apercus-rouge/*
-!/apercus-rouge/aide.webp
-!/apercus-rouge/lecture.webp
-!/apercus-rouge/fiche.webp
-!/apercus-rouge/whowas.webp
+!/apercus-rouge/aide.png
+!/apercus-rouge/lecture.png
+!/apercus-rouge/fiche.png
+!/apercus-rouge/whowas.png
 /assets/fonts/ClashDisplay-*.ttf
 /assets/fonts/Satoshi-*.ttf
 /assets/fonts/AceRecords-Regular.ttf

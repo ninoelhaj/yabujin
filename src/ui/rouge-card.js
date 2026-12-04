@@ -640,13 +640,17 @@ async function panel(width, height, { fill = "night", seed = 1, image = null, sh
 }
 
 async function board(placed) {
-  const backdrop = svg(WIDTH, HEIGHT, `<defs><radialGradient id="l" cx="0%" cy="50%" r="60%"><stop offset="0" stop-color="${RED.deep}" stop-opacity="0.55"/><stop offset="1" stop-color="${RED.deep}" stop-opacity="0"/></radialGradient><radialGradient id="r" cx="100%" cy="50%" r="60%"><stop offset="0" stop-color="${RED.deep}" stop-opacity="0.45"/><stop offset="1" stop-color="${RED.deep}" stop-opacity="0"/></radialGradient></defs><rect width="100%" height="100%" fill="#050505"/><rect width="100%" height="100%" fill="url(#l)"/><rect width="100%" height="100%" fill="url(#r)"/>`);
-  const inked = await sharp(backdrop).composite(placed.map(([item, left, top]) => ({ input: item.data, left: device(left), top: device(top) }))).png().toBuffer();
-  return encodeCard(await sharp(inked).composite([{ input: await grain(), tile: true, left: 0, top: 0 }]).removeAlpha().raw().toBuffer({ resolveWithObject: true }));
+  const canvas = { create: { width: device(WIDTH), height: device(HEIGHT), channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } };
+  const inked = await sharp(canvas).composite(placed.map(([item, left, top]) => ({ input: item.data, left: device(left), top: device(top) }))).png().toBuffer();
+  return encodeCard(await sharp(inked).composite([{ input: await grain(), tile: true, left: 0, top: 0, blend: "atop" }]).raw().toBuffer({ resolveWithObject: true }));
 }
 
 async function encodeCard({ data, info }) {
   const pixels = () => sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } });
+  const lossless = await pixels().png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer();
+  if (lossless.length <= CARD_MAX_BYTES) {
+    return lossless;
+  }
   for (const quality of WEBP_QUALITIES) {
     const encoded = await pixels().webp({ quality, smartSubsample: true, alphaQuality: 100 }).toBuffer();
     if (encoded.length <= CARD_MAX_BYTES) {
@@ -835,14 +839,35 @@ async function iconRow({ icon = null, avatar = null, cover = null, markup, over 
   return { layers, height };
 }
 
-async function imageCard(width, height, { source, focus = null, seed, context, crest = null, lines = [], side = null, paragraph = null, nav = [], fallback = "rise", decor = false }) {
+async function packedList(list, font, size, width) {
+  const items = String(list).split(" · ").map((item) => item.trim()).filter(Boolean);
+  const rows = [];
+  let row = "";
+  for (const item of items) {
+    const candidate = row ? `${row} · ${item}` : item;
+    if (row && (await write(candidate, font, size)).width > width) {
+      rows.push(row);
+      row = item;
+    } else {
+      row = candidate;
+    }
+  }
+  if (row) {
+    rows.push(row);
+  }
+  return rows.join(String.fromCharCode(10));
+}
+
+async function imageCard(width, height, { source, focus = null, seed, context, crest = null, lines = [], side = null, paragraph = null, list = null, nav = [], fallback = "rise", decor = false }) {
   const inner = width - PAD * 2;
   const image = await redTone(source, width, height, focus);
   const rail = side ? await brandRail(cut(side, 24), BRAND_SIZE, RED.hot) : null;
   const [mark, words, body, footer, branches] = await Promise.all([
     crest ?? emblem(context, 52),
     lines.length ? stacked(lines, inner - (rail ? rail.width + 18 : 0), 26) : null,
-    paragraph ? rich(paragraph, context, TYPE.regular, 14, { width: inner * 0.82, leading: 1.15, balance: true }) : null,
+    list
+      ? packedList(list, TYPE.regular, 14, inner * 0.82).then((text) => rich(text, context, TYPE.regular, 14, { width: inner, leading: 1.15 }))
+      : paragraph ? rich(paragraph, context, TYPE.regular, 14, { width: inner * 0.82, leading: 1.15, balance: true }) : null,
     nav.length ? navRow(nav, inner) : null,
     decor ? thorns(width) : null,
   ]);
@@ -1065,7 +1090,8 @@ async function helpPage(card, context) {
       context,
       lines: String(card.subtitle ?? "").split(/\s+/).filter(Boolean),
       side: "Yabujin",
-      paragraph: card.sources ? unbroken(card.sources) : card.footer ?? null,
+      list: card.sources ?? null,
+      paragraph: card.sources ? null : card.footer ?? null,
       nav: card.reach ?? ["Serveurs", "Groupes", "MP"],
     }),
     titleCard(rightWidth, headerHeight, {
@@ -1087,11 +1113,6 @@ async function helpPage(card, context) {
     left += tableWidths[index] + GAP;
   });
   return board(placed);
-}
-
-function unbroken(list) {
-  const space = String.fromCharCode(0xa0);
-  return String(list).split(" · ").map((item) => item.trim().replaceAll(" ", space)).join(`${space}· `);
 }
 
 function commandMarkupPlain(command) {

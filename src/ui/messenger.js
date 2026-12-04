@@ -23,6 +23,12 @@ function outgoing(content, files = []) {
   return options;
 }
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+export function imageExtension(image) {
+  return Buffer.isBuffer(image) && image.subarray(0, 4).equals(PNG_SIGNATURE) ? "png" : "webp";
+}
+
 function isEmpty(message) {
   return !message.content && !message.files?.length;
 }
@@ -126,7 +132,7 @@ export class Messenger {
     if (this.#style === "image" && card && this.#render) {
       try {
         const image = await this.#render(card);
-        return { rich: outgoing(caption, [{ attachment: image, name: "yabujin.webp" }, ...attachments]), plain };
+        return { rich: outgoing(caption, [{ attachment: image, name: `yabujin.${imageExtension(image)}` }, ...attachments]), plain };
       } catch (error) {
         this.#onError?.(new Error(`carte image impossible, envoi en texte : ${error.message}`));
       }

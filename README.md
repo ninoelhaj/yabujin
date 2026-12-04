@@ -21,12 +21,12 @@
 
 <table>
   <tr>
-    <td><img src="apercus-rouge/aide.webp" alt="Carte des commandes"></td>
-    <td><img src="apercus-rouge/lecture.webp" alt="Carte de lecture"></td>
+    <td><img src="apercus-rouge/aide.png" alt="Carte des commandes"></td>
+    <td><img src="apercus-rouge/lecture.png" alt="Carte de lecture"></td>
   </tr>
   <tr>
-    <td><img src="apercus-rouge/fiche.webp" alt="Fiche info d'une personne"></td>
-    <td><img src="apercus-rouge/whowas.webp" alt="Recherche whowas"></td>
+    <td><img src="apercus-rouge/fiche.png" alt="Fiche info d'une personne"></td>
+    <td><img src="apercus-rouge/whowas.png" alt="Recherche whowas"></td>
   </tr>
 </table>
 
@@ -375,7 +375,7 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 - Sources : le profil Discord public, celui qu'on voit en cliquant sur la personne (gardé 10 minutes en mémoire pour ne pas redemander), et ce que le bot a déjà : noms, notes, whitelist et blacklist, compteur de commandes. Rien d'autre n'est collecté.
 - Si Discord ne répond pas, la fiche se fait avec l'historique du bot seul.
 - En mode réponses texte, la même fiche s'écrit au style NFO.
-- Aperçu avec des données fictives : `apercus-rouge/fiche.webp`.
+- Aperçu avec des données fictives : `apercus-rouge/fiche.png`.
 
 **Compteur de commandes**
 - Le bot compte les commandes acceptées de chaque personne, sous leur vrai nom (`p` compte pour `play`). Il note seulement la commande, le nombre et les dates, jamais le texte tapé.
@@ -487,7 +487,9 @@ Les polices sont dans `assets/fonts/` : Clash Display (titres) et Satoshi (texte
 
 **Typographie.** Clash Display n'a pas de table de crénage : les paires qui baillent (AV, LT, T., P., 11…) sont resserrées à la main. Chaque texte est calé sur sa ligne de base et sa hauteur de capitale, mesurées sur les polices au premier dessin : un titre commence pile à la marge du haut, les textes du bas posent leur ligne de base sur la marge du bas, les icônes se centrent sur les capitales, et une colonne reste alignée au pixel quel que soit le contenu (accents, jambages). Les titres sur plusieurs lignes sont équilibrés, jamais un mot seul sur la dernière. Règles françaises : espace insécable avant « : ; ! ? » et dans les guillemets, espace fine avant « % » et dans les milliers (1 800), apostrophe typographique, aucun mot d'une ou deux lettres en fin de ligne, tiret et flèche collés au mot qui suit, dates (« sept. 2026 ») et durées (« il y a 9 j ») jamais coupées, éléments courts d'une liste « a · b · c » gardés entiers, et le point médian ne commence jamais une ligne. Le gras est chargé avant le premier dessin, pour ne jamais tomber sur un gras simulé. Les textes évitent les doublons : pas de compteur quand le titre donne déjà le nombre, pas de pastille quand le grand pictogramme est là, « 3 affichés sur 3 » devient juste l'astuce.
 
-Une carte pèse environ 1 à 1,2 Mo (WebP qualité 95) et se dessine en 1 à 1,6 s. La limite d'envoi de Discord est de 10 Mo par fichier pour un compte sans Nitro. Le bot vise 8 Mo au plus : si une carte dépasse, il réessaie en qualité 90, 84 puis 76, et en dernier recours il l'envoie en 1200×764. Les aperçus du dashboard sont réduits à 1200 px de large. Aperçus : `apercus-rouge/` (les vrais fichiers envoyés).
+Une carte est un **PNG sans perte à fond transparent** : seuls les panneaux arrondis sont dessinés, et dans Discord ils flottent directement sur le fond du salon, sans cadre noir autour. Le grain très léger ne touche que les panneaux. Une carte pèse 3 à 4 Mo et se dessine en 1,5 à 2,5 s. La limite d'envoi de Discord est de 10 Mo par fichier pour un compte sans Nitro. Le bot vise 8 Mo au plus : si un PNG dépasse, il repasse en WebP qualité 95, puis 90, 84 et 76, et en dernier recours en 1200×764. Le nom du fichier envoyé suit le format (`yabujin.png` ou `yabujin.webp`). Les aperçus du dashboard sont réduits à 1200 px de large. Aperçus : `apercus-rouge/` (les vrais fichiers envoyés).
+
+**Mise en page du texte.** Les titres en Clash Display ont un espace entre les mots élargi de 0,12 em : sans ça, « SUR LA VILLE » ou « EN ÉCOUTE » paraissaient collés. La liste des plateformes du panneau photo est coupée entre deux plateformes, jamais au milieu d'un nom, et aucune ligne ne finit ni ne commence par un point médian. La fiche affiche « OWNER » dans la pastille à côté du pseudo quand la personne est owner du bot (sinon le tag de serveur Discord), et le logo Yabujin à côté du nom et sous le nom vertical.
 
 Une carte se dessine en 10 à 150 ms et pèse 3 à 70 Ko (WebP). Si le dessin échoue, la réponse part en texte, comme avant.
 
@@ -803,7 +805,7 @@ npm test
 | `guard.test.js` | Anti-spam : délai, rafale, silence, ban à la récidive, doublons, répétitions, owners |
 | `storage.test.js` | Whitelist et blacklist (owners intouchables, bans expirés), notes (limites, droits, images effacées), image géante (« bombe PNG ») refusée avant décodage, prevnames |
 | `people.test.js` | Polices fantaisie ramenées au texte simple, recherche de pseudo classée (exact, début, milieu), ancienne base préparée une seule fois avec index, compteur de commandes, fiche tirée du profil Discord ou de l'historique seul, carte image rendue, commandes `whowas` et `info` à travers le vrai routeur |
-| `cards.test.js` | Thème rouge : aide, lecture, file (même très longue), état et listes en 2400×1528 WebP sans réseau et sous la limite d'envoi, confirmations et erreurs en bandeau transparent, une icône dédiée par commande de l'aide, pochettes et avatars transmis à la file et au bandeau, vraies images des notes (même avec un fichier manquant) |
+| `cards.test.js` | Thème rouge : aide, lecture, file (même très longue), état et listes en 2400×1528 PNG à fond transparent (coin vide vérifié) sans réseau et sous la limite d'envoi, nom de fichier en .png, confirmations et erreurs en bandeau transparent, une icône dédiée par commande de l'aide, pochettes et avatars transmis à la file et au bandeau, vraies images des notes (même avec un fichier manquant) |
 | `player.test.js` | Salon vocal plein ou interdit : refus immédiat, sans attendre le délai de connexion de Discord |
 | `crossfade.test.js` | Vrai lecteur, vraie librairie et vrai ffmpeg sur un faux salon vocal : la musique suivante prend la main au moment exact du fondu, sans trou dans le son, sans trame de silence, caméra jamais coupée |
 | `router.test.js` | Préfixe, alias, inconnus et bannis ignorés, commandes owner, serveurs autorisés, sanction du spam, erreurs internes masquées |

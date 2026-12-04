@@ -219,7 +219,7 @@ describe("fiche d'une personne", () => {
     for (const theme of ["rouge", "profil", "retro"]) {
       const image = await renderCard(payload.card, { theme, prefix: "yabujin ", profile: () => null, nameOf: () => "x", avatarOf: () => null });
       const meta = await sharp(image).metadata();
-      assert.equal(meta.format, "webp");
+      assert.equal(meta.format, "png");
       assert.equal(meta.width, 2400);
       assert.equal(meta.height, 1528);
     }

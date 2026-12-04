@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { renderCard, PROFILE_THEMES, STILL_THEMES } from "../src/ui/cards.js";
 import { RED, renderRougeCard } from "../src/ui/rouge-card.js";
 import { GLYPHS, glyphForCommand, glyphForToast, glyphForWord } from "../src/ui/rouge-icons.js";
+import { imageExtension } from "../src/ui/messenger.js";
 import { view } from "../src/ui/views.js";
 
 const CARD_LIMIT = 8 * 1024 * 1024;
@@ -26,10 +27,14 @@ function item(title, seconds, name) {
 async function landscape(card) {
   const image = await renderRougeCard(card, context);
   const meta = await sharp(image).metadata();
-  assert.equal(meta.format, "webp");
+  assert.equal(meta.format, "png");
+  assert.equal(meta.hasAlpha, true);
   assert.equal(meta.width, 2400);
   assert.equal(meta.height, 1528);
   assert.ok(image.length <= CARD_LIMIT);
+  const corner = await sharp(image).extract({ left: 0, top: 0, width: 4, height: 4 }).raw().toBuffer();
+  assert.equal(corner[3], 0, "le fond autour des panneaux doit être transparent");
+  assert.equal(imageExtension(image), "png");
   return image;
 }
 
@@ -60,7 +65,7 @@ describe("thème rouge", () => {
     for (const payload of [view.queued(next[0], 2), view.error("Lien refusé : ce site n'est pas pris en charge.")]) {
       const image = await renderCard(payload.card, context);
       const meta = await sharp(image).metadata();
-      assert.equal(meta.format, "webp");
+      assert.equal(meta.format, "png");
       assert.ok(meta.width >= 1120 && meta.width <= 2160);
       assert.ok(meta.height < 800);
       assert.ok(image.length <= CARD_LIMIT);
