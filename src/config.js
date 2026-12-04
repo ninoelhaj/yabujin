@@ -56,6 +56,7 @@ export const config = Object.freeze({
     enabled: flag(env.PRESENCE, true),
     appId: (env.PRESENCE_APP_ID ?? "").trim(),
     status: oneOf(env.PRESENCE_STATUS, ["online", "idle", "dnd", "invisible"], "online"),
+    emoji: (env.PRESENCE_EMOJI ?? "").trim(),
   }),
   prefix,
   prefixLower: prefix.toLowerCase(),

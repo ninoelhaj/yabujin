@@ -593,9 +593,16 @@ Les cartes sont dessinées par `src/ui/cards.js` (avec `src/ui/rouge-card.js` po
 | Mode Coran | « Coran en caméra », sourate et récitateur, statut 📖 |
 | En pause (depuis le panneau) | « En pause · demandé par … », statut ⏸️ avec le titre |
 | Au repos | « Joue à Yabujin · En attente d'un son », avec un texte qui tourne toutes les 30 s : aide, nombre de serveurs et de groupes, sons lancés aujourd'hui |
-| Toujours | Statut personnalisé 🩸 qui reprend le son en cours ou la ligne du moment |
+| Toujours | Statut personnalisé (🩸 par défaut, ou ton emoji logo, voir plus bas) qui reprend le son en cours ou la ligne du moment |
 
 Pour avoir la pochette du son et le bouton : crée une application gratuite nommée « Yabujin » sur le portail développeur de Discord (discord.com/developers/applications), copie son identifiant (Application ID) dans `PRESENCE_APP_ID`. Sans ça, la présence marche quand même, avec le logo du compte à la place de la pochette. `PRESENCE_STATUS` choisit le statut : `online`, `idle`, `dnd` ou `invisible`.
+
+**Le logo Yabujin à la place du 🩸.** Discord n'accepte un emoji de serveur dans le statut perso que si le compte a **Nitro** : sans Nitro, le bot garde le 🩸 et le signale une fois dans la console.
+1. Dans un serveur où tu peux gérer les emojis : Paramètres du serveur → Emoji → Envoyer, avec `assets/pp/emoji-yabujin.png` (le logo détouré en 128×128, 11 Ko), nommé `yabujin`.
+2. Dans n'importe quel salon, écris `\:yabujin:` et envoie : Discord affiche le code de l'emoji, du genre `<:yabujin:123456789012345678>`.
+3. Colle ce code dans **Réglages → Présence → Emoji du statut** (ou `PRESENCE_EMOJI=` dans `.env`), puis relance le bot.
+
+Un emoji normal marche aussi sans Nitro (`PRESENCE_EMOJI=🔥`).
 
 Discord ne montre aucune activité pour un compte invisible ou hors ligne. Au démarrage, le bot met donc le statut enregistré du compte sur `PRESENCE_STATUS`, et la console l'indique (« statut · invisible → online »). Si la présence est refusée, l'erreur s'affiche dans la console. Si le même compte est aussi ouvert dans l'appli Discord (PC ou téléphone), ferme-la : sa présence peut cacher celle du bot.
 
@@ -739,6 +746,7 @@ Les tokens donnent un accès complet aux comptes : ne les partage jamais et gard
 | `JOIN_DAILY_LIMIT` | `5` | Serveurs rejoints au plus par compte et par jour avec `join` |
 | `PRESENCE` | `true` | Présence du compte : écoute en cours, ou texte tournant au repos |
 | `PRESENCE_STATUS` | `online` | `online`, `idle`, `dnd` ou `invisible` |
+| `PRESENCE_EMOJI` | 🩸 | Emoji devant le statut perso : un emoji normal, ou un emoji de serveur `<:nom:id>` (Nitro obligatoire, sinon retour au 🩸) |
 | `PRESENCE_APP_ID` | vide | Identifiant d'une application Discord « Yabujin » : pochettes et bouton dans la présence |
 | `REPLY_ANIMATION` | `readme` | `readme` : chaque réponse est la page du README animée. `mille-pattes` : cartes du thème avec le mille-pattes au Draco. `off` : cartes fixes |
 | `REPLY_THEME` | `rouge` | Thème des cartes : `rouge`, `profil`, `retro`, `givre`, `givre-simple`, `terminal`, `neon`, `polaris`, `aurore`, `blizzard`, `minuit`, `cristal`, `sang` |
@@ -825,6 +833,7 @@ npm test
 | `library.test.js` | Bibliothèque : formats, noms piégés (`..`, `CON.mp3`, `.exe`), chemins qui sortent du dossier, envoi trop lourd effacé, suppression limitée aux envois. Lecture depuis le panneau : vocal de l'owner, « jouer maintenant », fichier vidéo, position, pause, vraie raison d'un échec affichée (live hors ligne, introuvable). Vrai serveur : envoi d'un mp3, origine étrangère, en-tête manquant, mauvais type |
 | `snapchat.test.js` | Spotlight lus depuis une page de profil, vidéos hors CDN Snapchat refusées, légende générique masquée, catégorie Snap du mode TikTok |
 | `quran.test.js` | Mode Coran : demande lue (sourate, passage, récitateur, direct ; douâs et voix absentes refusées avec la raison), catalogue mp3quran (19 voix, dossiers bien formés, adresse du fichier, dossier ou numéro trafiqué refusé, minutage cohérent de Kursi et de la fin d'Al-Baqara, sourate absente jamais demandée), tirage et anti-redite, piste (durée sondée pour une sourate, coupe sans sonde pour un passage, fichier absent abandonné, sonde limitée au https), session (fichier absent, en erreur ou trop long sauté, dossiers effacés), filtre anti-magie et badge vérifié du direct KSA Qur'an TV, arrêt et annulation, vrai rendu ffmpeg : sourate en audio seul (fond, onde, barre), passage coupé au bon endroit, direct vertical |
+| `presence.test.js` | Emoji du statut : 🩸 par défaut, emoji normal accepté, emoji de serveur `<:nom:id>` (animé ou non) lu, texte ou code mal écrit refusé, même validation dans les réglages |
 | `console.test.js` | Console d'owner : aucune ligne plus large que la fenêtre (60, 78, 120, 200 colonnes), bandeau en cadre fermé aux lignes de même largeur, bandeau d'une ligne en fenêtre étroite, aucun code couleur hors terminal, lien du dashboard intact, caractères de contrôle neutralisés |
 | `petals.test.js` | Décor du dashboard : pétales qui tombent et poussière dorée qui monte, en quantité mesurée, rien qui bouge quand Windows demande moins d'animations, nettoyage |
 
@@ -920,7 +929,7 @@ src/
     state.js            état lu en direct : comptes, lecture, accès, système
     actions.js          actions autorisées depuis le panneau, toutes vérifiées (lecture, pause, position…)
     library.js          bibliothèque : dossier Musique, envois de fichiers, chemins verrouillés
-    settings-schema.js  les 70 réglages du .env : catégories, libellés, bornes, validation
+    settings-schema.js  les 71 réglages du .env : catégories, libellés, bornes, validation
     settings.js         lecture et enregistrement des réglages, secrets masqués
     env-file.js         écriture sûre du .env : vérification, sauvegarde, écriture atomique
     previews.js         aperçus des thèmes de cartes et images des catégories

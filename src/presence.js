@@ -7,6 +7,21 @@ const MAX_TEXT = 120;
 const IMAGE_CACHE = 200;
 const STEP_DELAY_MS = 3_000;
 const CUSTOM_TYPE = 4;
+const DEFAULT_EMOJI = "🩸";
+const CUSTOM_EMOJI = /^<(a?):(\w{2,32}):(\d{17,20})>$/;
+const MAX_UNICODE_EMOJI = 16;
+
+export function statusEmoji(value) {
+  const text = String(value ?? "").trim();
+  const custom = CUSTOM_EMOJI.exec(text);
+  if (custom) {
+    return { id: custom[3], name: custom[2], animated: custom[1] === "a" };
+  }
+  if (text && text.length <= MAX_UNICODE_EMOJI && /\p{Extended_Pictographic}/u.test(text) && !/[\p{L}\p{N}<>:]/u.test(text)) {
+    return text;
+  }
+  return DEFAULT_EMOJI;
+}
 
 const LEVELS = Object.freeze([
   { label: "complète" },
@@ -56,6 +71,8 @@ function richOf(session) {
 export class Presence {
   #client;
   #appId;
+  #emoji;
+  #emojiWarned = false;
   #status;
   #prefix;
   #stats;
@@ -77,8 +94,9 @@ export class Presence {
   #notices = new Set();
   #sent = null;
 
-  constructor({ client, appId, status, prefix, stats, onError = null, onNotice = null }) {
+  constructor({ client, appId, status, prefix, stats, emoji = DEFAULT_EMOJI, onError = null, onNotice = null }) {
     this.#client = client;
+    this.#emoji = statusEmoji(emoji);
     this.#appId = /^\d{17,20}$/.test(appId ?? "") ? appId : null;
     this.#status = status;
     this.#prefix = prefix.trim();
@@ -221,6 +239,7 @@ export class Presence {
       activity ? `${activity.details ?? activity.name}` : "aucune activité",
       `image ${imageKind(activity?.assets?.largeImage)}`,
       `boutons ${activity?.buttons?.length ? activity.buttons.join(" + ") : "aucun"}`,
+      `emoji ${typeof this.#emoji === "string" ? this.#emoji : `:${this.#emoji.name}:`}`,
       `version ${this.level}`,
       `écho Discord : ${this.#echoText()}`,
     ];
@@ -312,6 +331,21 @@ export class Presence {
     this.#stepTimer.unref?.();
   }
 
+  #mark() {
+    if (typeof this.#emoji === "string") {
+      return this.#emoji;
+    }
+    const premium = this.#client.user?.premiumType;
+    if (premium === 0 || premium === null) {
+      if (!this.#emojiWarned) {
+        this.#emojiWarned = true;
+        this.#notice(`emoji « ${this.#emoji.name} » ignoré : un emoji de serveur dans le statut demande Nitro sur ce compte, retour à ${DEFAULT_EMOJI}`);
+      }
+      return DEFAULT_EMOJI;
+    }
+    return this.#emoji;
+  }
+
   #custom(emoji, text) {
     return new CustomStatus(this.#client).setEmoji(emoji).setState(short(text, 100));
   }
@@ -363,7 +397,7 @@ export class Presence {
     if (item.mode === "quran") {
       return [this.#custom("📖", `Coran : ${track.title}${track.artist ? ` · ${track.artist}` : ""}`), activity];
     }
-    return [this.#custom("🩸", `${item.mode === "tiktok" ? "TikTok" : video ? "Go Live" : "En écoute"} : ${track.title}`), activity];
+    return [this.#custom(this.#mark(), `${item.mode === "tiktok" ? "TikTok" : video ? "Go Live" : "En écoute"} : ${track.title}`), activity];
   }
 
   #idleLines() {
@@ -398,7 +432,7 @@ export class Presence {
     if (avatar) {
       activity.setAssetsLargeImage(avatar);
     }
-    return [this.#custom("🩸", line), activity];
+    return [this.#custom(this.#mark(), line), activity];
   }
 
   async #refresh() {

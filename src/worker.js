@@ -134,6 +134,7 @@ export function createWorker({ index, token, shared, encoder, profile, rescue })
     client,
     appId: config.presence.appId,
     status: config.presence.status,
+    emoji: config.presence.emoji,
     prefix: config.commandPrefix,
     onError(error) {
       screen.event("error", "présence", tag("présence refusée"), String(error?.message ?? error).slice(0, 160), "error");

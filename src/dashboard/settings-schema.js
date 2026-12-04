@@ -1,6 +1,7 @@
 export const THEMES = ["rouge", "profil", "retro", "givre", "givre-simple", "terminal", "neon", "polaris", "aurore", "blizzard", "minuit", "cristal", "sang"];
 
 const SNOWFLAKE = /^\d{15,21}$/;
+const STATUS_EMOJI = /^(?:<a?:\w{2,32}:\d{17,20}>|[^\p{L}\p{N}<>:\s]{1,16})$/u;
 const TIKTOK_HANDLE = new RegExp("^[A-Za-z0-9_.]{2,24}$");
 const SNAP_HANDLE = new RegExp("^[A-Za-z][A-Za-z0-9._-]{2,29}$");
 const DISCORD_TOKEN = /^(?:mfa\.[\w-]{20,}|[\w-]{20,}\.[\w-]{4,}\.[\w-]{20,})$/;
@@ -66,6 +67,7 @@ export const FIELDS = [
       { value: "invisible", label: "Invisible", tone: "#8a8a94" },
     ],
   },
+  { key: "PRESENCE_EMOJI", category: "presence", label: "Emoji du statut", help: "Devant le texte du statut perso. Un emoji normal, ou un emoji de serveur écrit <:nom:id> (il faut Nitro sur ce compte, sinon retour au 🩸). Logo prêt à envoyer comme emoji : assets/pp/emoji-yabujin.png.", type: "text", default: "🩸", pattern: STATUS_EMOJI, patternHelp: "un emoji, ou <:nom:id>", placeholder: "🩸 ou <:yabujin:123456789012345678>" },
   { key: "PRESENCE_APP_ID", category: "presence", label: "Application Discord", help: "ID d'une application « Yabujin » : pochettes et bouton dans la présence.", type: "text", default: "", pattern: SNOWFLAKE, patternHelp: "un ID Discord (15 à 21 chiffres)", placeholder: "vide : pas de pochette" },
 
   {
