@@ -6,18 +6,18 @@ const SNAP_HANDLE = new RegExp("^[A-Za-z][A-Za-z0-9._-]{2,29}$");
 const DISCORD_TOKEN = /^(?:mfa\.[\w-]{20,}|[\w-]{20,}\.[\w-]{4,}\.[\w-]{20,})$/;
 
 export const CATEGORIES = [
-  { id: "discord", label: "Comptes Discord", icon: "users", tone: "#c084fc", hero: "banniere", title: null, summary: "Tokens, owners et préfixe des commandes" },
-  { id: "access", label: "Accès & serveurs", icon: "shield", tone: "#5ab8ff", hero: "banniere", title: "whitelist", summary: "Où le bot répond et comment il rejoint des serveurs" },
-  { id: "replies", label: "Réponses & cartes", icon: "journal", tone: "#f5a524", hero: "banniere", title: "commandes", summary: "Style, thème, animation et durée des réponses" },
-  { id: "presence", label: "Présence", icon: "user", tone: "#34d399", hero: "banniere", title: "etat", summary: "Ce que le compte affiche sur Discord" },
-  { id: "music", label: "Musique", icon: "music", tone: "#c084fc", hero: "banniere", title: "musique", summary: "Scène, visualiseur, volume et qualité du son" },
-  { id: "video", label: "Vidéo & Go Live", icon: "video", tone: "#5ab8ff", hero: "banniere", title: "stream", summary: "Encodeur, définition, images par seconde, débit" },
-  { id: "queue", label: "File & limites", icon: "sliders", tone: "#f5a524", hero: "banniere", title: "file", summary: "Taille de la file, durée max, départ automatique" },
-  { id: "spam", label: "Anti-spam", icon: "ban", tone: "#fb5875", hero: "banniere", title: "gardien", summary: "Rafales, répétitions, silences et bans automatiques" },
-  { id: "notes", label: "Notes", icon: "journal", tone: "#34d399", hero: "banniere", title: "notes", summary: "Taille et nombre des notes" },
-  { id: "tiktok", label: "TikTok", icon: "play", tone: "#fb5875", hero: "banniere", title: "plateformes", summary: "Comptes humour, underground et actu du mode TikTok" },
-  { id: "dashboard", label: "Dashboard", icon: "home", tone: "#c084fc", hero: "banniere", title: null, summary: "Ce panneau : port et ouverture automatique" },
-  { id: "tools", label: "Outils & chemins", icon: "tools", tone: "#9a9aa6", hero: "banniere", title: "ombre", summary: "ffmpeg, yt-dlp et Python sur ce PC" },
+  { id: "discord", label: "Comptes Discord", icon: "users", tone: "#e2b866", hero: "banniere", title: null, summary: "Tokens, owners et préfixe des commandes" },
+  { id: "access", label: "Accès & serveurs", icon: "shield", tone: "#ff4d5e", hero: "banniere", title: "whitelist", summary: "Où le bot répond et comment il rejoint des serveurs" },
+  { id: "replies", label: "Réponses & cartes", icon: "journal", tone: "#f2a65a", hero: "banniere", title: "commandes", summary: "Style, thème, animation et durée des réponses" },
+  { id: "presence", label: "Présence", icon: "user", tone: "#e2b866", hero: "banniere", title: "etat", summary: "Ce que le compte affiche sur Discord" },
+  { id: "music", label: "Musique", icon: "music", tone: "#e2b866", hero: "banniere", title: "musique", summary: "Scène, visualiseur, volume et qualité du son" },
+  { id: "video", label: "Vidéo & Go Live", icon: "video", tone: "#ff4d5e", hero: "banniere", title: "stream", summary: "Encodeur, définition, images par seconde, débit" },
+  { id: "queue", label: "File & limites", icon: "sliders", tone: "#f2a65a", hero: "banniere", title: "file", summary: "Taille de la file, durée max, départ automatique" },
+  { id: "spam", label: "Anti-spam", icon: "ban", tone: "#ff2a36", hero: "banniere", title: "gardien", summary: "Rafales, répétitions, silences et bans automatiques" },
+  { id: "notes", label: "Notes", icon: "journal", tone: "#e2b866", hero: "banniere", title: "notes", summary: "Taille et nombre des notes" },
+  { id: "tiktok", label: "TikTok", icon: "play", tone: "#ff2a36", hero: "banniere", title: "plateformes", summary: "Comptes humour, underground et actu du mode TikTok" },
+  { id: "dashboard", label: "Dashboard", icon: "home", tone: "#e2b866", hero: "banniere", title: null, summary: "Ce panneau : port et ouverture automatique" },
+  { id: "tools", label: "Outils & chemins", icon: "tools", tone: "#a8968a", hero: "banniere", title: "ombre", summary: "ffmpeg, yt-dlp et Python sur ce PC" },
 ];
 
 const integer = (key, category, label, help, fallback, min, max, unit = "", extra = {}) => ({ key, category, label, help, type: "integer", default: fallback, min, max, unit, ...extra });
@@ -60,9 +60,9 @@ export const FIELDS = [
   {
     key: "PRESENCE_STATUS", category: "presence", label: "Statut du compte", help: "Discord ne montre aucune activité pour un compte invisible.", type: "enum", default: "online", display: "segmented",
     options: [
-      { value: "online", label: "En ligne", tone: "#34d399" },
-      { value: "idle", label: "Absent", tone: "#f5a524" },
-      { value: "dnd", label: "Ne pas déranger", tone: "#fb5875" },
+      { value: "online", label: "En ligne", tone: "#e2b866" },
+      { value: "idle", label: "Absent", tone: "#f2a65a" },
+      { value: "dnd", label: "Ne pas déranger", tone: "#ff2a36" },
       { value: "invisible", label: "Invisible", tone: "#8a8a94" },
     ],
   },

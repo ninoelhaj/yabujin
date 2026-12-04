@@ -75,7 +75,7 @@ export const config = Object.freeze({
     port: boundedInteger(env.DASHBOARD_PORT, 7177, 65535),
     open: flag(env.DASHBOARD_OPEN, false),
     keyFile: path.join(ROOT, "data", "dashboard.key"),
-    logoFile: path.join(ROOT, "assets", "logo.png"),
+    logoFile: path.join(ROOT, "assets", "pp", "yabujin-sang-net.png"),
     musicDir: String(env.DASHBOARD_MUSIC_DIR ?? "").trim() || path.join(homedir(), "Music"),
     uploadDir: path.join(ROOT, "data", "envois"),
   }),

@@ -30,9 +30,12 @@ const TYPES = {
   ".js": "text/javascript; charset=utf-8",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".webp": "image/webp",
 };
+const FONT_DIR = path.join(WEB_DIR, "..", "..", "..", "assets", "fonts");
+const FONTS = ["ClashDisplay-Semibold.ttf", "Satoshi-Regular.ttf", "Satoshi-Medium.ttf", "Satoshi-Bold.ttf", "Satoshi-Black.ttf", "AceRecords-Regular.ttf"];
 const SECURITY_HEADERS = {
-  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
   "referrer-policy": "no-referrer",
@@ -79,7 +82,7 @@ async function listFiles(directory, prefix = "") {
 }
 
 function asset(body, type) {
-  const compressible = !type.startsWith("image/png");
+  const compressible = !/^(?:image\/(?:png|webp)|font\/)/.test(type);
   return {
     body,
     type,
@@ -93,6 +96,11 @@ async function loadAssets(logoFile) {
   const assets = new Map();
   for (const file of await listFiles(WEB_DIR)) {
     assets.set(`/assets/${file}`, asset(await readFile(path.join(WEB_DIR, file)), TYPES[path.extname(file)]));
+  }
+  for (const font of FONTS) {
+    try {
+      assets.set(`/assets/fonts/${font}`, asset(await readFile(path.join(FONT_DIR, font)), "font/ttf"));
+    } catch {}
   }
   try {
     const { default: sharp } = await import("sharp");

@@ -85,11 +85,14 @@ Remplis au minimum `DISCORD_TOKEN` et `OWNER_IDS` (l'ID de ton compte principal)
 npm start
 ```
 
-La console affiche :
-- le logo YABUJIN (rouge, U en or) ;
-- la checklist de démarrage (token, ffmpeg, yt-dlp, données, connexion à Discord, prêt) ;
-- le journal en direct : commandes, lectures, refus, anti-spam, arrivées et départs du vocal ;
-- le lien du dashboard web (voir plus bas), à ouvrir dans ton navigateur.
+La console a le même style que le dashboard (noir laqué, rouge et or) :
+- un bandeau encadré de rouge : « CONSOLE OWNER » en or, le logo YABUJIN (rouge, U en or), et à droite un panneau rouge coupé en diagonale par un filet doré avec YABUJIN écrit à la verticale ;
+- les sections (démarrage, activité, arrêt) en pastilles rouges suivies d'un filet doré ;
+- la checklist de démarrage (token, ffmpeg, yt-dlp, données, connexion à Discord, prêt) avec une pastille dorée √, orange ! ou blanche × ;
+- le journal en direct, chaque ligne avec son icône dans une pastille : commandes, lectures, refus, anti-spam, arrivées et départs du vocal ;
+- le lien du dashboard web (voir plus bas), en or, à ouvrir dans ton navigateur.
+
+Tout tient dans les 78 colonnes de la fenêtre de `Yabujin.bat` et s'élargit si la fenêtre est plus grande ; sous 74 colonnes, le bandeau devient une seule ligne. Hors d'un vrai terminal (sortie redirigée, `NO_COLOR`), le texte sort sans aucun code couleur.
 
 Le texte des notes n'y est jamais affiché.
 
@@ -112,7 +115,7 @@ La fenêtre ne se ferme jamais toute seule : il faut cliquer sur la croix.
 
 Un panneau d'admin s'ouvre dans ton navigateur, sur ce PC seulement. Il montre tout le bot en direct et permet d'agir sans taper de commande.
 
-**Le look.** Thème nuit d'orage : fonds bleu nuit, accents bleu électrique, neige qui tombe doucement sur tout le panneau, et de temps en temps (toutes les 9 à 22 s) un éclair ramifié avec un léger flash bleuté. La neige et les éclairs ne bloquent aucun clic. Si Windows demande moins d'animations (Paramètres → Accessibilité → Effets visuels), la neige reste figée et il n'y a plus d'éclair. La page de connexion a le même décor.
+**Le look.** Laque noire, rouge et or : mêmes panneaux rouges à liseré vif que les cartes du bot (Clash Display pour les titres, Satoshi pour le texte), titres de page en serif doré, et l'accueil en grand bandeau avec le nom en or, YABUJIN écrit à la verticale et une image rouge coupée en diagonale. Des pétales rouges bordés d'or tombent doucement et une poussière dorée monte, sans bloquer aucun clic. Si Windows demande moins d'animations (Paramètres → Accessibilité → Effets visuels), le décor reste figé. La page de connexion a le même décor. Les images du bandeau (`src/dashboard/web/decor/grues.webp` et `prunier.webp`) restent sur ce PC et ne sont pas dans le dépôt : sans elles, le bandeau garde son fond rouge. Le logo est le PNG détouré `assets/pp/yabujin-sang-net.png`, sans fond.
 
 **L'ouvrir.** Au démarrage, la console affiche l'étape `dashboard` puis un lien en or, du type `http://127.0.0.1:7177/?k=…`. Ouvre-le une fois : le navigateur garde ensuite l'accès 30 jours, et la clé disparaît de la barre d'adresse. Tape `dashboard` dans la console pour réafficher le lien et ouvrir le navigateur. `DASHBOARD_OPEN=true` l'ouvre tout seul à chaque démarrage.
 
@@ -820,7 +823,8 @@ npm test
 | `library.test.js` | Bibliothèque : formats, noms piégés (`..`, `CON.mp3`, `.exe`), chemins qui sortent du dossier, envoi trop lourd effacé, suppression limitée aux envois. Lecture depuis le panneau : vocal de l'owner, « jouer maintenant », fichier vidéo, position, pause, vraie raison d'un échec affichée (live hors ligne, introuvable). Vrai serveur : envoi d'un mp3, origine étrangère, en-tête manquant, mauvais type |
 | `snapchat.test.js` | Spotlight lus depuis une page de profil, vidéos hors CDN Snapchat refusées, légende générique masquée, catégorie Snap du mode TikTok |
 | `quran.test.js` | Mode Coran : demande lue (sourate, passage, récitateur, direct ; douâs et voix absentes refusées avec la raison), catalogue mp3quran (19 voix, dossiers bien formés, adresse du fichier, dossier ou numéro trafiqué refusé, minutage cohérent de Kursi et de la fin d'Al-Baqara, sourate absente jamais demandée), tirage et anti-redite, piste (durée sondée pour une sourate, coupe sans sonde pour un passage, fichier absent abandonné, sonde limitée au https), session (fichier absent, en erreur ou trop long sauté, dossiers effacés), filtre anti-magie et badge vérifié du direct KSA Qur'an TV, arrêt et annulation, vrai rendu ffmpeg : sourate en audio seul (fond, onde, barre), passage coupé au bon endroit, direct vertical |
-| `weather.test.js` | Décor du dashboard : neige qui bouge, éclairs brefs (moins de 0,65 s) espacés d'au moins 9 s, flash léger, rien qui bouge quand Windows demande moins d'animations, nettoyage |
+| `console.test.js` | Console d'owner : aucune ligne plus large que la fenêtre (60, 78, 120, 200 colonnes), bandeau en cadre fermé aux lignes de même largeur, bandeau d'une ligne en fenêtre étroite, aucun code couleur hors terminal, lien du dashboard intact, caractères de contrôle neutralisés |
+| `petals.test.js` | Décor du dashboard : pétales qui tombent et poussière dorée qui monte, en quantité mesurée, rien qui bouge quand Windows demande moins d'animations, nettoyage |
 
 Les tests de rendu et d'extraction ont besoin de ffmpeg et du module Python yt-dlp : sans eux, ils sont sautés, pas en échec.
 
@@ -918,9 +922,9 @@ src/
     settings.js         lecture et enregistrement des réglages, secrets masqués
     env-file.js         écriture sûre du .env : vérification, sauvegarde, écriture atomique
     previews.js         aperçus des thèmes de cartes et images des catégories
-    web/                la page : app.js (navigation, temps réel), sky.js (décor), app.css, settings.css,
+    web/                la page : app.js (navigation, temps réel), decor.js (décor), app.css, settings.css,
                         player.css, lib/ (DOM sûr, formats, icônes, graphes, composants, contrôles
-                        des réglages, weather.js : neige et éclairs) et pages/ (une par onglet)
+                        des réglages, petals.js : pétales et poussière d'or) et pages/ (une par onglet)
   commands/
     playback.js         play, video, tiktok, quran, tiktoklive, skip, queue, vol, join, help
     admin.js            stop, wl, unwl, bl, unbl, clean, status
@@ -954,7 +958,7 @@ src/
     http.js             fetch protégé (chaque redirection vérifiée) et images sans réseau local
     centipede.js        le mille-pattes du README : anneaux, pattes, Draco, rafales
   ui/
-    console.js          console d'owner : logo, démarrage, journal (copié vers le dashboard)
+    console.js          console d'owner : bandeau, démarrage, journal (copié vers le dashboard), style du dashboard
     console-input.js    commandes tapées dans la console
     messenger.js        envoi limité, image ou texte, MP de secours, auto-suppression
     views.js            tous les messages, en texte et en carte

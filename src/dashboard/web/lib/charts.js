@@ -149,7 +149,7 @@ export function areaChart({ height = 260, format = String, describe = () => "", 
     const cursor = s("g", { class: "chart-cursor", visibility: "hidden" },
       s("line", { class: "cursor-line", y1: pad.top - 6, y2: pad.top + innerHeight }),
       ...data.series.map((serie) => {
-        const dot = s("circle", { class: "cursor-dot", r: 5, fill: "#09101f", stroke: serie.color, "stroke-width": 2.4 });
+        const dot = s("circle", { class: "cursor-dot", r: 5, fill: "#0a0404", stroke: serie.color, "stroke-width": 2.4 });
         dot.style.color = serie.color;
         return dot;
       }));

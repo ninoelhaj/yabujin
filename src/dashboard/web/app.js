@@ -152,7 +152,7 @@ function renderSidebarState() {
   setBadge("players", playing ? [h("span", { class: "dot" }), String(playing)] : null, "live");
   setBadge("journal", store.unseenErrors ? String(Math.min(99, store.unseenErrors)) : null, "alert");
   const online = accounts.filter((account) => account.online).length;
-  fill(footHolder, gauge(accounts.length ? online / accounts.length : 0, online ? TONES.green : TONES.rose, { size: 150 }));
+  fill(footHolder, gauge(accounts.length ? online / accounts.length : 0, online ? TONES.accent : "#ffffff", { size: 150 }));
   fill(footValue, number(online), h("small", { text: ` / ${number(accounts.length)}` }));
   footLabel.textContent = snapshot ? `comptes en ligne · depuis ${span(now() - snapshot.startedAt)}` : "en attente du bot";
 }

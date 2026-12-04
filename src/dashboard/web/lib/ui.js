@@ -3,12 +3,12 @@ import { fill, h } from "./dom.js";
 import { icon } from "./icons.js";
 
 export const TONES = {
-  green: "#34d399",
-  orange: "#f5a524",
-  accent: "#7aa7ff",
-  rose: "#fb5875",
-  sky: "#5ee6ff",
-  white: "#eaf2ff",
+  green: "#6fd6a8",
+  orange: "#f2a65a",
+  accent: "#e2b866",
+  rose: "#ff4d5e",
+  sky: "#f3dfc1",
+  white: "#fbf3ea",
 };
 
 export const KINDS = {
@@ -17,7 +17,7 @@ export const KINDS = {
   voice: { label: "Vocal", icon: "mic", tone: TONES.sky },
   warn: { label: "Avertissements", icon: "alert", tone: TONES.orange },
   error: { label: "Erreurs", icon: "ban", tone: TONES.rose },
-  info: { label: "Infos", icon: "info", tone: "#94a3bd" },
+  info: { label: "Infos", icon: "info", tone: "#a8968a" },
 };
 
 export function chip(text, tone = "") {

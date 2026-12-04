@@ -5,7 +5,7 @@ const asset = (name) => path.join(ROOT, "assets", name);
 
 export const ASSETS = Object.freeze({
   logo: asset("logo.png"),
-  emblem: asset("pp/yabujin-sang.png"),
+  emblem: asset("pp/yabujin-sang-net.png"),
   embers: asset("embers.apng"),
   reverb: asset("reverb.wav"),
   cover: asset("pp/pochette.png"),

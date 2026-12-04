@@ -2,7 +2,6 @@ import { FFMPEG_SETUP, LAUNCH_VALUES } from "./env.js";
 import { execFile, spawn } from "node:child_process";
 import { appendFile, mkdir, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { TAGLINE } from "./brand.js";
 import { adminCommands } from "./commands/admin.js";
 import { nameCommands } from "./commands/names.js";
 import { noteCommands } from "./commands/notes.js";
@@ -74,7 +73,7 @@ function run(binary, flag) {
   });
 }
 
-screen.banner(TAGLINE);
+screen.banner("Console owner");
 screen.section("Démarrage");
 
 if (!config.token) {

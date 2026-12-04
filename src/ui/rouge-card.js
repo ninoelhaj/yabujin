@@ -620,17 +620,12 @@ async function circle(source, size, { ring = true, tone = false } = {}) {
 }
 
 async function emblem(context, size) {
-  const source = context.profile?.()?.avatar ?? null;
-  if (!source) {
-    return circle(null, size);
-  }
-  const inner = px(size * 0.78);
-  const mark = await sharp(source).resize(deviceSize(inner), deviceSize(inner), { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer().catch(() => null);
-  const base = await circle(null, size);
+  const box = deviceSize(size);
+  const mark = existsSync(ASSETS.emblem) ? await sharp(ASSETS.emblem).resize(box, box, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer().catch(() => null) : null;
   if (!mark) {
-    return base;
+    return circle(context.profile?.()?.avatar ?? null, size);
   }
-  return { ...base, data: await sharp(base.data).composite([{ input: mark, left: device((size - inner) / 2), top: device((size - inner) / 2) }]).png().toBuffer() };
+  return { data: mark, width: box / SCALE, height: box / SCALE };
 }
 
 async function panel(width, height, { fill = "night", seed = 1, image = null, shade = null, layers = [] }) {

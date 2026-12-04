@@ -395,7 +395,6 @@ export const view = {
       kicker: "Commandes",
       command: "help",
       title: WORDMARK,
-      subtitle: TAGLINE,
       sections,
       footer: `${sources} · serveurs · appels de groupe · mp`,
       sources,

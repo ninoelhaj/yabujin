@@ -1,8 +1,8 @@
 import { areaChart } from "../lib/charts.js";
 import { avatar, fill, h } from "../lib/dom.js";
-import { ago, day, delta, hour, number, stamp } from "../lib/format.js";
+import { ago, day, delta, hour, number, span, stamp } from "../lib/format.js";
 import { icon } from "../lib/icons.js";
-import { KINDS, TONES, card, chip, emptyState, segmented, signature, statCard } from "../lib/ui.js";
+import { KINDS, TONES, card, emptyState, segmented, signature, statCard } from "../lib/ui.js";
 
 const RANGES = {
   "24h": { label: "24 heures", buckets: 144, group: 3 },
@@ -31,8 +31,8 @@ export function createOverview(ctx) {
   };
 
   const legend = h("div", { class: "legend" },
-    h("span", {}, h("span", { class: "dot", vars: { "--tone": TONES.orange } }), "Commandes"),
-    h("span", {}, h("span", { class: "dot", vars: { "--tone": TONES.green } }), "Titres joués"));
+    h("span", {}, h("span", { class: "dot", vars: { "--tone": TONES.accent } }), "Commandes"),
+    h("span", {}, h("span", { class: "dot", vars: { "--tone": TONES.rose } }), "Titres joués"));
   let labels = { start: 0, step: 0 };
   const chart = areaChart({
     height: 290,
@@ -65,8 +65,28 @@ export function createOverview(ctx) {
   const eventList = h("div", { class: "list" });
   const events = card({ title: "Derniers événements", sub: "Ce qui vient de se passer", tools: h("a", { class: "button small", href: "#/journal" }, "Tout voir") }, eventList);
 
+  const facts = {
+    online: h("b", { text: "—" }),
+    guilds: h("b", { text: "—" }),
+    voice: h("b", { text: "—" }),
+    uptime: h("b", { text: "—" }),
+  };
+  const fact = (value, label) => h("div", { class: "welcome-fact" }, value, h("span", { text: label }));
+  const welcome = h("section", { class: "welcome" },
+    h("div", { class: "welcome-art", "aria-hidden": "true" }),
+    h("div", { class: "welcome-text" },
+      h("div", { class: "welcome-kicker", text: "Panneau owner · 24 dernières heures" }),
+      h("h1", { class: "welcome-title", text: "Yabujin" }),
+      h("p", { class: "welcome-lead", text: "Musique, vidéo et Go Live en vocal, notes, prevnames et garde anti-spam. Tout ce que font tes comptes, en direct." }),
+      h("div", { class: "welcome-facts" },
+        fact(facts.online, "en ligne"),
+        fact(facts.guilds, "serveurs"),
+        fact(facts.voice, "en vocal"),
+        fact(facts.uptime, "depuis"))),
+    h("div", { class: "welcome-brush", "aria-hidden": "true", text: "YABUJIN" }));
+
   const element = h("div", {},
-    h("div", { class: "page-head" }, h("h1", { text: "Aperçu" }), chip("24 dernières heures"), h("div", { class: "spacer" })),
+    welcome,
     h("div", { class: "grid stats" }, Object.values(stats).map((stat) => stat.element)),
     h("div", { class: "grid split" }, activity.element, accounts.element),
     h("div", { class: "grid" }, events.element));
@@ -99,13 +119,23 @@ export function createOverview(ctx) {
     const commands = grouped(data.series.command, from, buckets, group);
     const plays = grouped(data.series.play, from, buckets, group);
     chart.update([
-      { name: "Commandes", color: TONES.orange, values: commands, fillOpacity: 0.26 },
-      { name: "Titres joués", color: TONES.green, values: plays, fillOpacity: 0.3 },
+      { name: "Commandes", color: TONES.accent, values: commands, fillOpacity: 0.26 },
+      { name: "Titres joués", color: TONES.rose, values: plays, fillOpacity: 0.3 },
     ]);
     const total = commands.reduce((a, b) => a + b, 0) + plays.reduce((a, b) => a + b, 0);
     chartTotal.textContent = `${number(total)} actions`;
     chartRange.textContent = `${stamp(labels.start)} → ${stamp(data.start + size * data.bucketMs)}`;
     fill(activity.subLine, "Commandes et titres joués · ", RANGES[range].label);
+  }
+
+  function renderWelcome() {
+    const snapshot = ctx.store.snapshot;
+    if (!snapshot) return;
+    const list = snapshot.accounts ?? [];
+    facts.online.textContent = `${number(list.filter((account) => account.online).length)}/${number(list.length)}`;
+    facts.guilds.textContent = number(list.reduce((total, account) => total + (account.guilds ?? 0), 0));
+    facts.voice.textContent = number(list.filter((account) => account.voice).length);
+    facts.uptime.textContent = span(ctx.now() - snapshot.startedAt);
   }
 
   let accountsSignature = "";
@@ -159,6 +189,9 @@ export function createOverview(ctx) {
       if (reason === "show" || reason === "activity") {
         renderStats();
         renderActivity();
+      }
+      if (reason === "show" || reason === "snapshot" || reason === "tick") {
+        renderWelcome();
       }
       if (reason === "show" || reason === "snapshot") {
         renderAccounts();
