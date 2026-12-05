@@ -25,6 +25,7 @@ function setup(t, { allowedGuildIds = [] } = {}) {
     { names: ["secret"], owner: true, run: (ctx) => calls.push({ name: "secret", user: ctx.user.id }) },
     { names: ["boom"], run: () => { throw new TypeError("x is not a function"); } },
     { names: ["refus"], run: () => { throw new Error("Lien refusé."); } },
+    { names: ["coffre", "vault"], bare: { names: ["vault"], accepts: (args) => args === "" || /^(add|aide|\d+)(\s|$)/i.test(args) }, run: (ctx) => calls.push({ name: "vault", user: ctx.user.id, args: ctx.args }) },
   ];
   const config = {
     prefixLower: "yabujin",
@@ -56,6 +57,23 @@ function setup(t, { allowedGuildIds = [] } = {}) {
 }
 
 describe("routeur de commandes", () => {
+  it("accepte vault sans préfixe pour les membres, seulement avec une vraie sous-commande", async (t) => {
+    const { calls, events, send } = setup(t);
+    await send(MEMBER, "vault add acheter du lait");
+    await send(MEMBER, "Vault 12");
+    await send(MEMBER, "vault");
+    await send(MEMBER, "vault c'est trop bien ce jeu");
+    await send(MEMBER, "le vault add de ce matin");
+    await send(MEMBER, "vaultadd x");
+    assert.deepEqual(calls.map((call) => call.args), ["add acheter du lait", "12", ""]);
+    const before = events.length;
+    await send(STRANGER, "vault add coucou");
+    assert.equal(calls.length, 3);
+    assert.equal(events.length, before);
+    await send(OWNER, "yabujin vault add avec préfixe");
+    assert.equal(calls.at(-1).args, "add avec préfixe");
+  });
+
   it("exécute une commande d'un membre avec ses arguments", async (t) => {
     const { calls, send } = setup(t);
     await send(MEMBER, "yabujin ping  un   deux");

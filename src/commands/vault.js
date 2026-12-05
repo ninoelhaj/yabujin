@@ -12,6 +12,7 @@ const PAGE_SIZE = 12;
 const MINIS_SHOWN = 6;
 const DOWNLOAD_TIMEOUT_MS = 20_000;
 const HOUR_MS = 3_600_000;
+const AUTO_CATEGORIES = Object.freeze({ text: "Textes", image: "Images" });
 const SHARE_PER_HOUR = 10;
 const SHARE_RECIPIENTS = 3;
 const EXPORT_EVERY_MS = 10 * 60_000;
@@ -251,6 +252,13 @@ async function exportTo(ctx, channel, vault, ownerId, items, { category, estimat
 export const vaultCommands = [
   {
     names: ["coffre", "cf", "vault"],
+    bare: {
+      names: ["vault"],
+      accepts(args) {
+        const first = String(args ?? "").trim().split(/\s+/)[0].toLowerCase();
+        return first === "" || Object.hasOwn(SUBCOMMANDS, first) || ITEM_NUMBER.test(first) || parseUserId(first) !== null;
+      },
+    },
     async run(ctx) {
       const { vault, config, access } = ctx.app;
       if (!vault) return ctx.fail("Le coffre est coupé (VAULT=false).");
@@ -294,12 +302,13 @@ export const vaultCommands = [
         const sources = [...imageSources(ctx.message), ...imageSources(replied)];
         const quoted = !typedText && replied?.content ? String(replied.content) : "";
         const text = typedText || quoted;
-        if (!text && !sources.length) return refuse(`Rien à ranger : écris un texte, joins une image ou réponds à un message. Exemple : ${prefix}coffre ${category} mon texte`);
+        if (!text && !sources.length) return refuse(`Rien à ranger : écris un texte ou joins une image. Exemple : vault add mon texte`);
         const { images, skipped } = await download(sources);
         if (!images.length && skipped.length && !text) {
           return refuse(`Rien rangé : ${skipped.map((entry) => `${entry.name} (${entry.reason})`).join(", ")}.`);
         }
-        const result = await vault.add(ownerId, { category, text, images, lifetime }, actor);
+        const target = category ?? (images.length ? AUTO_CATEGORIES.image : AUTO_CATEGORIES.text);
+        const result = await vault.add(ownerId, { category: target, text, images, lifetime }, actor);
         return answer(ctx, view.vaultAdded({ ...result, skipped: [...skipped, ...result.skipped], usage: vault.usage(ownerId), unlimited: unlimitedFor(ownerId), contact }), [], 30);
       }
 
@@ -310,8 +319,14 @@ export const vaultCommands = [
             return answer(ctx, view.vaultOverview({ ownerId, self, categories: vault.categories(ownerId), usage: vault.usage(ownerId), prefix, unlimited: unlimitedFor(ownerId), contact }));
           case "help":
             return answer(ctx, view.vaultHelp({ prefix, self, usage: vault.usage(ownerId), unlimited: unlimitedFor(ownerId), contact }));
-          case "quick":
           case "add": {
+            const tagged = /^#(.+)$/.exec(rest[0] ?? "");
+            const quoted = !tagged && /^["«“]/.test(rest[0] ?? "") ? takeCategory(rest) : null;
+            const category = tagged ? tagged[1] : quoted?.category ?? null;
+            const used = tagged ? 1 : quoted ? rest.length - quoted.rest.length : 0;
+            return store(category, textAfter(ctx.args, words, 1 + used), null);
+          }
+          case "quick": {
             const lifetime = parseLifetime(rest[0]);
             if (lifetime !== null) {
               rest = rest.slice(1);
@@ -320,7 +335,7 @@ export const vaultCommands = [
             const { category, rest: textWords } = takeCategory(rest);
             if (!category) return refuse(`Usage : ${prefix}coffre <catégorie> <texte> (et/ou des images jointes)`);
             const typedText = textAfter(ctx.args, words, consumedBefore + (rest.length - textWords.length));
-            if (action === "quick" && lifetime === null) {
+            if (lifetime === null) {
               const known = vault.categories(ownerId).find((entry) => entry.label.toLowerCase() === category.toLowerCase() || entry.key === category.toLowerCase());
               const hasContent = typedText || imageSources(ctx.message).length || ctx.message?.reference?.messageId;
               if (!hasContent) {

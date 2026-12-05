@@ -36,6 +36,7 @@ import { UsageBook } from "./usage.js";
 import { BotProfile } from "./profile.js";
 import { createRouter } from "./router.js";
 import { vaultCommands } from "./commands/vault.js";
+import { pictureCommands } from "./commands/pictures.js";
 import { Vault } from "./vault.js";
 import { AccessControl } from "./security/access.js";
 import { SpamGuard } from "./security/guard.js";
@@ -170,7 +171,7 @@ const guard = new SpamGuard(config.spam);
 const tiktok = new TikTokCatalog({ db, sources: config.tiktok.sources, maxSeconds: config.tiktok.maxSeconds, newsSeconds: config.tiktok.newsSeconds, perProfile: config.tiktok.perProfile });
 const vault = config.vault.enabled ? new Vault({ db, dir: config.vault.dir, maxItems: config.vault.maxItems, maxMegabytes: config.vault.maxMegabytes, bannedWords: config.vault.bannedWords, onError: (error) => rescue("coffre", error) }) : null;
 const shared = { config, resolver, tiktok, access, guard, names, usage, vault, screen, fleet, report: (kind, error) => rescue(kind, error) };
-const route = createRouter(shared, [...playbackCommands, ...nameCommands, ...adminCommands, ...vaultCommands]);
+const route = createRouter(shared, [...playbackCommands, ...nameCommands, ...pictureCommands, ...adminCommands, ...vaultCommands]);
 
 if (config.replyStyle === "image" && config.replyTheme === "laque") {
   const warming = Date.now();

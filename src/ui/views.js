@@ -421,23 +421,25 @@ export const view = {
       ["join", "rejoindre ton vocal"],
     ];
     const profiles = [
-      ["info @user", "fiche complète, graphe de relations"],
+      ["info @user", "fiche complète, graphe de relations (ou en réponse à son message)"],
       ["info <pseudo>", "recherche : qui a porté ce nom, avec la fiche du plus probable"],
       ["info <id>", "fiche d'un compte, même hors serveur"],
       ["prevnames @user", "tous les anciens pseudos"],
+      ["pp [@user] [serveur]", "photo de profil en grand, envoyée en image (sans lien)"],
+      ["banniere [@user]", "bannière du profil, envoyée en image"],
     ];
     const vault = [
-      ["coffre <catégorie> <texte>", "ranger un texte ou des images jointes (ou en réponse à un message) dans ton coffre privé"],
-      ["coffre <catégorie> · coffre <n°>", "ouvrir une catégorie, un objet (réponses en MP)"],
-      ["coffre cherche <mots> · liste images 7j", "retrouver, filtrer"],
-      ["coffre place · coffre aide", "ta place utilisée et ta limite, le mode d'emploi"],
+      ["vault add <texte ou image>", "ranger dans ton coffre privé : texte ou image détecté tout seul (marche aussi sans le préfixe)"],
+      ["vault · vault <n°>", "voir ton coffre, ouvrir un objet (réponses en MP)"],
+      ["vault cherche <mots> · vault supprime <n°>", "retrouver, effacer (corbeille 30 jours)"],
+      ["vault aide", "le mode d'emploi complet"],
     ];
     const owner = [
       ["stop", "tout arrêter et quitter le vocal"],
       ["wl @user · unwl @user", "whitelist (wl seul : liste)"],
       ["bl @user [2h] · unbl @user", "blacklist (bl seul : liste)"],
       ["delnames @user", "effacer ses anciens pseudos"],
-      ["coffre @user · coffre place @user 5go", "ouvrir le coffre d'un membre, lui donner plus de place"],
+      ["vault @user · vault place @user 5go", "ouvrir le coffre d'un membre, lui donner plus de place"],
       ["join <id du salon>", "rejoindre un salon précis"],
       ["clean · status", "ménage, état du bot"],
     ];
@@ -520,23 +522,18 @@ export const view = {
   },
 
   vaultHelp({ prefix, self = true, usage = null, unlimited = false, contact = null }) {
-    const command = `${prefix}coffre`;
+    const command = "vault";
     const rows = [
-      ["Ranger", `${command} idées acheter du lait`, "range un texte dans la catégorie « idées »"],
-      ["Images", `${command} memes + images jointes`, "range les images, le texte devient leur légende"],
-      ["Réponse", `réponds à un message : ${command} memes`, "range les images ou le texte de ce message"],
-      ["Ouvrir", `${command} memes · ${command} 12`, "ouvre une catégorie, ou l'objet n°12"],
+      ["Ranger", `${command} add mon texte`, "un texte, ou joins une image : c'est détecté tout seul"],
+      ["Voir", `${command}`, "tout ton coffre, rangé en Textes et Images"],
+      ["Ouvrir", `${command} 12`, "ouvre l'objet n°12"],
       ["Trouver", `${command} cherche lait`, "cherche dans tout le coffre"],
-      ["Durée", `${command} 24h idées code wifi`, "s'efface tout seul (30min, 2h, 7j…)"],
-      ["Partage", `${command} partage 12 @ami`, "envoie une copie en MP à un membre"],
-      ["Export", `${command} export`, "tout ton coffre en .zip dans tes MP"],
       ["Effacer", `${command} supprime 12`, `à la corbeille ${TRASH_DAYS} jours`],
       ["Retour", `${command} restaure 12`, "le récupère depuis la corbeille"],
-      ["Place", `${command} place`, "ta place utilisée et ta limite"],
-      ["Filtrer", `${command} liste images 7j`, "images ou textes, 24h, 7j, 30j"],
-      ["Verrou", `${command} verrou memes`, "met une catégorie en lecture seule"],
+      ["Export", `${command} export`, "tout ton coffre en .zip dans tes MP"],
+      ["Rangé", `${command} add #idées mon texte`, "facultatif : dans une catégorie à toi"],
     ].map(([badge, text, meta]) => ({ badge, text: code(text), meta }));
-    const extra = `Aussi : ${command} supprime 12 (corbeille ${TRASH_DAYS} j) · restaure 12 · corbeille · place · verrou memes`;
+    const extra = `Pas besoin de taper ${prefix.trim()} devant vault · aussi : ${command} partage 12 @ami · ${command} 24h idées code wifi (s'efface tout seul) · liste images 7j · place · verrou`;
     const space = usage ? vaultRoom(usage, unlimited) : null;
     const more = !unlimited && contact ? `Plus de place : contacte ${contact.name} (<@${contact.id}>)` : null;
     const subtitle = [space ? `${self ? "Ta place" : "Place"} : ${space}` : null, "réponses en MP"].filter(Boolean).join(" · ");
@@ -560,7 +557,7 @@ export const view = {
     const subtitle = `${plural(usage.items, "objet")} · ${space}`;
     const hint = usage.nearlyFull && !unlimited && contact
       ? `Bientôt plein : contacte ${contact.name} (<@${contact.id}>) pour plus de place`
-      : `${prefix}coffre <catégorie> pour l'ouvrir · ${prefix}coffre <catégorie> <texte> pour ranger · ${prefix}coffre aide`;
+      : `vault add <texte ou image> pour ranger · vault <catégorie> pour l'ouvrir · vault aide`;
     const lockOf = (category) => (category.locked === 2 ? `${ICON.lock} owner · ` : category.locked === 1 ? `${ICON.lock} ` : "");
     const stateOf = (category) => (category.locked === 2 ? "Owner" : category.locked === 1 ? "Verrou" : "Libre");
     const shown = categories.slice(0, 20);

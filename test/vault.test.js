@@ -402,9 +402,60 @@ describe("commande coffre", () => {
     assert.match(JSON.stringify(retry.notices[0] ?? {}), /MP/);
   });
 
+  it("se tape sans préfixe seulement avec une vraie sous-commande, un numéro ou une mention", () => {
+    const { accepts } = command.bare;
+    assert.deepEqual(command.bare.names, ["vault"]);
+    for (const args of ["", "add acheter du lait", "ADD", "12", "n°12", "cherche lait", "aide", "corbeille", "export", `<@${MEMBER}> liste`]) {
+      assert.equal(accepts(args), true, args);
+    }
+    for (const args of ["c'est trop bien", "of glass", "lol", "123abc"]) {
+      assert.equal(accepts(args), false, args);
+    }
+  });
+
+  it("vault add range un texte tout seul dans « Textes », sans catégorie à taper", async (t) => {
+    const { vault } = openVault(t);
+    const { ctx, sent } = fakeCommand({ vault, args: "add acheter du lait\net du pain" });
+    await command.run(ctx);
+    assert.match(sent[0].payload.text, /Rangé dans « Textes »/);
+    const item = vault.get(MEMBER, 1);
+    assert.equal(item.kind, "text");
+    assert.equal(item.category, "Textes");
+    assert.equal(item.text, "acheter du lait\net du pain");
+  });
+
+  it("vault add range les images jointes dans « Images », avec le texte en légende", async (t) => {
+    const { vault } = openVault(t);
+    const data = await picture("#aa2233");
+    const original = globalThis.fetch;
+    t.after(() => {
+      globalThis.fetch = original;
+    });
+    globalThis.fetch = async () => new Response(data, { status: 200, headers: { "content-type": "image/png" } });
+    const { ctx, sent } = fakeCommand({ vault, args: "add mon chat", attachments: [{ name: "chat.png", url: "https://cdn.discordapp.com/attachments/1/2/chat.png", size: data.length, contentType: "image/png" }] });
+    await command.run(ctx);
+    assert.match(sent[0].payload.text, /Rangé dans « Images »/);
+    const item = vault.get(MEMBER, 1);
+    assert.equal(item.kind, "image");
+    assert.equal(item.category, "Images");
+    assert.equal(item.text, "mon chat");
+  });
+
+  it("vault add #catégorie range où on veut, et vault add seul explique quoi faire", async (t) => {
+    const { vault } = openVault(t);
+    const tagged = fakeCommand({ vault, args: "add #idées une playlist du dimanche" });
+    await command.run(tagged.ctx);
+    assert.equal(vault.get(MEMBER, 1).category, "idées");
+    assert.equal(vault.get(MEMBER, 1).text, "une playlist du dimanche");
+    const empty = fakeCommand({ vault, args: "add" });
+    await command.run(empty.ctx);
+    assert.match(empty.sent[0].payload.text, /vault add mon texte/);
+    assert.equal(vault.usage(MEMBER).items, 1);
+  });
+
   it("refuse les pièces jointes qui ne viennent pas de Discord sans rien télécharger", async (t) => {
     const { vault } = openVault(t);
-    const { ctx, sent } = fakeCommand({ vault, args: "ajoute Photos", attachments: [{ name: "x.png", url: "http://127.0.0.1/x.png", size: 10, contentType: "image/png" }] });
+    const { ctx, sent } = fakeCommand({ vault, args: "add", attachments: [{ name: "x.png", url: "http://127.0.0.1/x.png", size: 10, contentType: "image/png" }] });
     await command.run(ctx);
     assert.match(sent[0].payload.text, /x\.png \(lien refusé\)/);
     assert.equal(vault.usage(MEMBER).items, 0);

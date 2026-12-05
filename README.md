@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.13-b3122b?style=flat-square&logo=nodedotjs&logoColor=white&labelColor=5c0614" alt="Node 22.13 ou plus">
   <img src="https://img.shields.io/badge/discord-selfbot-b3122b?style=flat-square&logo=discord&logoColor=white&labelColor=5c0614" alt="selfbot Discord">
   <img src="https://img.shields.io/badge/plateforme-windows-b3122b?style=flat-square&labelColor=5c0614" alt="Windows">
-  <img src="https://img.shields.io/badge/tests-491%20OK-b3122b?style=flat-square&labelColor=5c0614" alt="491 tests">
+  <img src="https://img.shields.io/badge/tests-504%20OK-b3122b?style=flat-square&labelColor=5c0614" alt="504 tests">
   <a href="https://github.com/ninoelhaj"><img src="https://img.shields.io/badge/sk8rt-profil-b3122b?style=flat-square&logo=github&logoColor=white&labelColor=5c0614" alt="Profil"></a>
 </p>
 
@@ -336,13 +336,18 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 | `yabujin info <pseudo>` | Recherche dans tous les noms vus par le bot : la fiche du résultat le plus probable, avec la liste des autres résultats |
 | `yabujin info <id>` | Fiche d'un compte par son ID, même hors serveur |
 | `yabujin prevnames @user` | Anciens pseudos, noms affichés et surnoms (`pn` en raccourci, sans @user : les tiens) |
+| `yabujin pp [@user] [serveur]` | Photo de profil en grand (`avatar`, `av`, `pfp`). Avec `serveur` : la photo propre à ce serveur |
+| `yabujin banniere [@user]` | Bannière du profil (`banner`, `bn`) |
+| En réponse à un message | `info`, `prevnames`, `pp` et `banniere` sans @user visent **la personne à qui tu réponds** (jamais le bot lui-même) |
 
-**Coffre-fort** (owners et membres, chacun le sien ; `cf` en raccourci)
+**Coffre-fort** (owners et membres, chacun le sien ; `vault`, `coffre` ou `cf`). `vault` se tape aussi **sans le préfixe** : `vault add mon texte` suffit. Pour éviter les faux départs dans une conversation, ça ne marche que si le mot suivant est une vraie commande du coffre (`add`, `cherche`, `supprime`…), un numéro, une mention ou rien du tout : « vault c'est trop bien » est ignoré. Les gens hors whitelist sont ignorés sans bruit dans la console.
 
 | Commande | Effet |
 |---|---|
 | `yabujin coffre` | Tes catégories, avec le nombre d'objets, ta place (par exemple 230 Mo sur 1 Go) et l'état de chaque verrou. Coffre vide : le mode d'emploi |
-| `yabujin coffre <catégorie> <texte>` | Range un texte, ou les images jointes au message (10 au plus, le texte devient leur légende). `ajoute` est facultatif. Catégorie de plusieurs mots entre guillemets : `"mes idées"` |
+| `yabujin vault add <texte>` | **La commande à retenir.** Range un texte, ou les images jointes (10 au plus, le texte devient leur légende) : texte et image sont reconnus tout seuls et rangés dans « Textes » ou « Images ». En réponse à un message, range ses images ou son texte |
+| `yabujin vault add #idées <texte>` | Facultatif : range dans une catégorie à toi |
+| `yabujin coffre <catégorie> <texte>` | Raccourci pour ranger directement dans une catégorie. Catégorie de plusieurs mots entre guillemets : `"mes idées"` |
 | En réponse à un message : `yabujin coffre <catégorie>` | Range les images de ce message, ou son texte |
 | `yabujin coffre <catégorie>` · `yabujin coffre <n°>` | Ouvre une catégorie, ou un objet par son numéro |
 | `yabujin coffre liste [catégorie] [images\|textes] [24h\|7j\|30j] [page 2]` | Parcourt avec des filtres, 12 objets par page, avec les miniatures des images |
@@ -446,7 +451,7 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 Chaque owner et chaque membre de la whitelist a son coffre privé : des textes et des images rangés par catégorie. Personne ne voit le coffre d'un autre, sauf les owners.
 
 **Ranger**
-- Dans Discord : `yabujin coffre <catégorie> <texte>`, avec ou sans images jointes (le mot `ajoute` est facultatif). En réponse à un message, `yabujin coffre <catégorie>` range ses images, ou son texte s'il n'y en a pas. Dans le dashboard : page **Coffre**, un texte ou des images glissées (ton coffre d'owner).
+- Dans Discord, le plus simple : `yabujin vault add <texte>`, ou `yabujin vault add` avec des images jointes. Le bot reconnaît tout seul un texte ou une image et range dans « Textes » ou « Images ». Pour choisir la catégorie : `vault add #idées <texte>`, ou le raccourci `yabujin coffre <catégorie> <texte>`. En réponse à un message, `yabujin coffre <catégorie>` range ses images, ou son texte s'il n'y en a pas. Dans le dashboard : page **Coffre**, un texte ou des images glissées (ton coffre d'owner).
 - **Fautes de frappe** : `coffre chrche lait` ne range rien et répond « Tu voulais dire coffre cherche ? ». Une catégorie qui n'existe pas encore répond par un exemple au lieu de rester muette.
 - **Images** : PNG, JPEG, WebP, GIF et AVIF, 10 Mo au plus chacune, 10 par envoi. Elles sont vérifiées (vraie image, pas plus de 40 mégapixels, GIF de 120 images au plus), redressées, réduites à 2 560 px au plus et réenregistrées en WebP. Toutes leurs métadonnées sont retirées (position GPS, appareil, auteur). Un GIF animé reste animé.
 - **Doublons** : une image déjà présente dans ton coffre est refusée avec son numéro, et une image envoyée deux fois dans le même message n'est rangée qu'une fois.
@@ -587,6 +592,8 @@ Une carte se dessine en 10 à 150 ms et pèse 3 à 70 Ko (WebP). Si le dessin é
 | MP fermés (erreur 50007) | « tes MP sont fermés… », réponse en texte, plus d'essai de MP pendant 30 min |
 | Personne bloquée par le compte, ou le compte lui-même | Réponse en texte, sans MP ni demande |
 | Pas le droit d'écrire du tout | Rien n'est envoyé, l'erreur s'affiche dans la console |
+
+`pp` et `banniere` suivent les mêmes règles. Elles n'écrivent **jamais de lien** : l'image est téléchargée depuis le CDN de Discord (et seulement de là, avec un délai et 8 Mo au plus), puis envoyée comme fichier. Le texte d'accompagnement ne contient que le nom, sans mention ni adresse. Dans un serveur où poster un lien fait bannir, la réponse ne risque donc rien, et dans un salon sans images elle part en MP comme une carte.
 
 Sécurités :
 - MP seulement aux amis du compte, jamais à un inconnu : ça évite les alertes anti-spam de Discord.
@@ -889,7 +896,7 @@ Les tokens donnent un accès complet aux comptes : ne les partage jamais et gard
 npm test
 ```
 
-491 tests en 22 s environ, sans Discord, sans toucher au vrai `.env` ni à `data/` : chaque test travaille dans un dossier temporaire et une base SQLite jetable.
+504 tests en 22 s environ, sans Discord, sans toucher au vrai `.env` ni à `data/` : chaque test travaille dans un dossier temporaire et une base SQLite jetable.
 
 | Fichier | Ce qui est vérifié |
 |---|---|
@@ -907,8 +914,9 @@ npm test
 | `cards.test.js` | Thème rouge : aide, lecture, file (même très longue), état et listes en 2400×1528 PNG à fond transparent (coin vide vérifié) sans réseau et sous la limite d'envoi, nom de fichier en .png, confirmations et erreurs en bandeau transparent, une icône dédiée par commande de l'aide, pochettes et avatars transmis à la file et au bandeau |
 | `player.test.js` | Salon vocal plein ou interdit : refus immédiat, sans attendre le délai de connexion de Discord |
 | `crossfade.test.js` | Vrai lecteur, vraie librairie et vrai ffmpeg sur un faux salon vocal : la musique suivante prend la main au moment exact du fondu, sans trou dans le son, sans trame de silence, caméra jamais coupée |
-| `vault.test.js` | Coffre-fort : textes et images rangés par catégorie, doublons refusés, faux fichiers, SVG et images minuscules refusés, métadonnées retirées, GIF gardé animé, mots interdits même déguisés, quotas des membres et pas des owners, verrous membre et owner, numéros jamais réutilisés, fichiers effacés avec l'objet, filtres et recherche, ajouts simultanés. Commande : texte sur plusieurs lignes, catégorie entre guillemets, réponse en MP (même pour une erreur en cours de route), coffre d'un autre fermé aux membres, pièces jointes hors Discord refusées avec la raison, rangement sans « ajoute », catégorie et objet ouverts par leur nom ou numéro, faute de frappe repérée, texte du message auquel on répond, aide quand le coffre est vide. Place : 1 Go par défaut, envoi trop lourd refusé avec la place, message « contacte Pawel » plein ou presque, place agrandie par un owner ou Pawel et refusée aux membres, tailles en Go, Mo et To. Corbeille : supprimer, restaurer, vider, numéros jamais réutilisés, fichier gardé quand une image revient, ménage après 30 jours et à l'heure des objets éphémères, corbeille la plus ancienne libérée quand la place manque. Partage en MP seulement à quelqu'un qui utilise le bot. Export .zip en MP avec sommaire (pas depuis le compte du bot), d'une seule catégorie, catégorie vide refusée, catégorie nommée comme un périphérique Windows (« Aux », « Con »…) extractible. MP fermés : avis dans le salon sans rien du coffre, et l'export n'est pas bloqué 10 minutes pour rien. Panneau : session, en-tête obligatoire pour l'envoi, aucun nom de fichier exposé, chemin piégé, actions, téléchargement .zip du coffre ou d'une catégorie |
-| `router.test.js` | Préfixe, alias, inconnus et bannis ignorés, commandes owner, serveurs autorisés, sanction du spam, erreurs internes masquées |
+| `vault.test.js` | Coffre-fort : textes et images rangés par catégorie, doublons refusés, faux fichiers, SVG et images minuscules refusés, métadonnées retirées, GIF gardé animé, mots interdits même déguisés, quotas des membres et pas des owners, verrous membre et owner, numéros jamais réutilisés, fichiers effacés avec l'objet, filtres et recherche, ajouts simultanés. Commande : `vault` sans préfixe seulement avec une vraie sous-commande, un numéro ou une mention, `vault add` qui reconnaît seul un texte (« Textes ») ou des images (« Images »), `#catégorie` facultative, aide si rien n'est donné, texte sur plusieurs lignes, catégorie entre guillemets, réponse en MP (même pour une erreur en cours de route), coffre d'un autre fermé aux membres, pièces jointes hors Discord refusées avec la raison, rangement sans « ajoute », catégorie et objet ouverts par leur nom ou numéro, faute de frappe repérée, texte du message auquel on répond, aide quand le coffre est vide. Place : 1 Go par défaut, envoi trop lourd refusé avec la place, message « contacte Pawel » plein ou presque, place agrandie par un owner ou Pawel et refusée aux membres, tailles en Go, Mo et To. Corbeille : supprimer, restaurer, vider, numéros jamais réutilisés, fichier gardé quand une image revient, ménage après 30 jours et à l'heure des objets éphémères, corbeille la plus ancienne libérée quand la place manque. Partage en MP seulement à quelqu'un qui utilise le bot. Export .zip en MP avec sommaire (pas depuis le compte du bot), d'une seule catégorie, catégorie vide refusée, catégorie nommée comme un périphérique Windows (« Aux », « Con »…) extractible. MP fermés : avis dans le salon sans rien du coffre, et l'export n'est pas bloqué 10 minutes pour rien. Panneau : session, en-tête obligatoire pour l'envoi, aucun nom de fichier exposé, chemin piégé, actions, téléchargement .zip du coffre ou d'une catégorie |
+| `pictures.test.js` | `pp` et `banniere` : image envoyée en fichier sans aucun lien dans le texte, personne à qui on répond, photo propre au serveur, image hors du CDN de Discord jamais téléchargée, argument invalide, bannière lue dans le profil, auteur du message retrouvé même s'il n'est pas en cache, jamais le bot |
+| `router.test.js` | Préfixe, `vault` sans préfixe (vraie sous-commande seulement, inconnus ignorés sans bruit), alias, inconnus et bannis ignorés, commandes owner, serveurs autorisés, sanction du spam, erreurs internes masquées |
 | `parsers.test.js` | Liens d'invitation, choix des comptes, dédoublonnage multi-comptes, liens TikTok piégés |
 | `dashboard.test.js` | Vrai serveur local : hôte étranger refusé, clé, cookie strict, API fermée sans session, anti-CSRF, origine étrangère, corps trop lourd, noms piégés |
 | `ffmpeg-locate.test.js` | Recherche de ffmpeg : `FFMPEG_PATH`, PATH, dossier WinGet déplacé par une mise à jour, Scoop, introuvable |

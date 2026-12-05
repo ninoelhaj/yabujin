@@ -28,6 +28,17 @@ export function createRouter(app, commands) {
       registry.set(name, command);
     }
   }
+  const bareCommands = commands.filter((command) => command.bare);
+
+  function bareBody(content) {
+    const text = String(content ?? "").trim();
+    const space = text.search(/\s/);
+    const word = (space === -1 ? text : text.slice(0, space)).toLowerCase();
+    const command = bareCommands.find((entry) => entry.bare.names.includes(word));
+    if (!command) return null;
+    const args = space === -1 ? "" : text.slice(space + 1).trim();
+    return command.bare.accepts(args) ? text : null;
+  }
 
   const { config, access, guard, screen } = app;
   const { prefixLower } = config;
@@ -72,14 +83,14 @@ export function createRouter(app, commands) {
     const { messenger } = worker;
     const local = { ...app, client: worker.client, streamer: worker.streamer, player: worker.player, messenger, presence: worker.presence, worker };
     const content = message.content;
-    if (
-      !content ||
-      content.length < prefixLength ||
-      content.slice(0, prefixLength).toLowerCase() !== prefixLower ||
-      (needsSpace && content.length > prefixLength && !/\s/.test(content[prefixLength])) ||
-      message.author.bot ||
-      message.webhookId
-    ) {
+    if (!content || message.author.bot || message.webhookId) {
+      return;
+    }
+    const prefixed = content.length >= prefixLength &&
+      content.slice(0, prefixLength).toLowerCase() === prefixLower &&
+      !(needsSpace && content.length > prefixLength && !/\s/.test(content[prefixLength]));
+    const bare = prefixed ? null : bareBody(content);
+    if (!prefixed && bare === null) {
       return;
     }
 
@@ -88,7 +99,9 @@ export function createRouter(app, commands) {
     const where = placeOf(message);
     const role = access.role(authorId);
     if (role !== "owner" && role !== "member") {
-      screen?.event("warn", authorName, "ignoré", `${role === "banned" ? "blacklisté" : "ni owner ni whitelisté"} · ${where}`, "warn");
+      if (bare === null) {
+        screen?.event("warn", authorName, "ignoré", `${role === "banned" ? "blacklisté" : "ni owner ni whitelisté"} · ${where}`, "warn");
+      }
       return;
     }
     const isOwner = role === "owner";
@@ -97,7 +110,7 @@ export function createRouter(app, commands) {
       return;
     }
 
-    const body = content.slice(prefixLength).trim();
+    const body = bare ?? content.slice(prefixLength).trim();
     const space = body.search(/\s/);
     const name = (space === -1 ? body : body.slice(0, space)).toLowerCase() || "help";
     const command = registry.get(name);

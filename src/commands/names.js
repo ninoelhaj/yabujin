@@ -2,6 +2,7 @@ import { gatherPerson } from "../person.js";
 import { parseUserId } from "../security/access.js";
 import { ICON } from "../ui/theme.js";
 import { view } from "../ui/views.js";
+import { repliedUserId } from "./target.js";
 
 const READ_SECONDS = 45;
 const CARD_SECONDS = 90;
@@ -22,9 +23,9 @@ export const nameCommands = [
     names: ["prevnames", "pn"],
     async run(ctx) {
       const { names, client } = ctx.app;
-      const target = ctx.argv.length === 0 ? ctx.user.id : parseUserId(ctx.argv[0]);
+      const target = ctx.argv.length === 0 ? (await repliedUserId(ctx)) ?? ctx.user.id : parseUserId(ctx.argv[0]);
       if (!target) {
-        return ctx.fail("Usage : prevnames @user");
+        return ctx.fail("Usage : prevnames @user (ou en réponse à un message)");
       }
       const user = client.users.cache.get(target) ?? (await client.users.fetch(target).catch(() => null));
       if (user) {
@@ -37,7 +38,7 @@ export const nameCommands = [
     names: ["info", "infos", "whois", "ui"],
     async run(ctx) {
       const { names, client, config } = ctx.app;
-      let target = ctx.argv.length === 0 ? ctx.user.id : parseUserId(ctx.argv[0]);
+      let target = ctx.argv.length === 0 ? (await repliedUserId(ctx)) ?? ctx.user.id : parseUserId(ctx.argv[0]);
       let search = null;
       if (!target) {
         const query = ctx.args.replace(LEADING_AT, "").trim();
