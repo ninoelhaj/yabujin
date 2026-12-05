@@ -58,7 +58,7 @@ function tokens(markup) {
   return list;
 }
 
-export function kerningOf(pair) {
+function kerningOf(pair) {
   return PAIRS.get(pair) ?? 0;
 }
 

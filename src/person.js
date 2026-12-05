@@ -247,7 +247,7 @@ export async function gatherPerson({ client, names, access, usage }, target, gui
     guild?.members?.cache?.get(target) ?? null,
   ]);
   if (user) {
-    names.record(user, member ?? null);
+    names.record(user, member ?? null, "lookup");
   }
   const history = names.history(target);
   if (!user && history.length === 0) {

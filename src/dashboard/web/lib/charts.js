@@ -7,7 +7,7 @@ function uid(prefix) {
   return `${prefix}-${sequence}`;
 }
 
-export function smoothPath(points) {
+function smoothPath(points) {
   const n = points.length;
   if (n === 0) return "";
   if (n === 1) return `M${points[0][0]},${points[0][1]}`;

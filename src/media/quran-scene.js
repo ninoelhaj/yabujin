@@ -7,7 +7,7 @@ import { FONTS, fontFile } from "../ui/fonts.js";
 import { subjectArabic, subjectTitle } from "./quran.js";
 import { CANVAS, availableFilters, fittedText, progressLayers, progressPieces } from "./visual.js";
 
-export const QURAN_LAYOUT = Object.freeze({
+const QURAN_LAYOUT = Object.freeze({
   progress: Object.freeze({ x: 56, y: 684, width: 1168, height: 5, knob: 16 }),
   clock: Object.freeze({ y: 650, size: 20 }),
   wave: Object.freeze({ x: 56, y: 180, width: 1168, height: 170, alpha: 0.5 }),
@@ -22,6 +22,10 @@ const LOGO_HEIGHT = 104;
 const LOGO_MARGIN = 34;
 
 let emblem = null;
+
+export function forgetQuranImages() {
+  emblem = null;
+}
 
 function emblemLayer() {
   emblem ??= existsSync(ASSETS.emblem)

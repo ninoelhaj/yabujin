@@ -73,7 +73,7 @@ describe("recherche inverse de pseudos", () => {
 
   it("prépare une ancienne base une seule fois", (t) => {
     const folder = mkdtempSync(path.join(tmpdir(), "yabujin-old-"));
-    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
     const file = path.join(folder, "old.db");
     const old = new DatabaseSync(file);
     old.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES ('json_migrated', '1');");

@@ -1,10 +1,10 @@
 export const THEMES = ["laque", "rouge", "profil", "retro", "givre", "givre-simple", "terminal", "neon", "polaris", "aurore", "blizzard", "minuit", "cristal", "sang"];
 
 const SNOWFLAKE = /^\d{15,21}$/;
-const STATUS_EMOJI = /^(?:<a?:\w{2,32}:\d{17,20}>|[^\p{L}\p{N}<>:\s]{1,16})$/u;
+const STATUS_EMOJI = /^(?:<a?:\w{2,32}:\d{17,20}>|:\w{2,32}:|[^\p{L}\p{N}<>:\s]{1,16})$/u;
 const TIKTOK_HANDLE = new RegExp("^[A-Za-z0-9_.]{2,24}$");
 const SNAP_HANDLE = new RegExp("^[A-Za-z][A-Za-z0-9._-]{2,29}$");
-const DISCORD_TOKEN = /^(?:mfa\.[\w-]{20,}|[\w-]{20,}\.[\w-]{4,}\.[\w-]{20,})$/;
+export const TOKEN_PATTERN = /^(?:mfa\.[\w-]{20,}|[\w-]{20,}\.[\w-]{4,}\.[\w-]{20,})$/;
 
 export const CATEGORIES = [
   { id: "discord", label: "Comptes Discord", icon: "users", tone: "#e2b866", hero: "banniere", title: null, summary: "Tokens, owners et préfixe des commandes" },
@@ -16,6 +16,7 @@ export const CATEGORIES = [
   { id: "queue", label: "File & limites", icon: "sliders", tone: "#f2a65a", hero: "banniere", title: "file", summary: "Taille de la file, durée max, départ automatique" },
   { id: "spam", label: "Anti-spam", icon: "ban", tone: "#ff2a36", hero: "banniere", title: "gardien", summary: "Rafales, répétitions, silences et bans automatiques" },
   { id: "tiktok", label: "TikTok", icon: "play", tone: "#ff2a36", hero: "banniere", title: "plateformes", summary: "Comptes humour, underground et actu du mode TikTok" },
+  { id: "vault", label: "Coffre-fort", icon: "lock", tone: "#e2b866", hero: "banniere", title: null, summary: "Coffre privé de chaque membre : place, quotas et mots interdits" },
   { id: "dashboard", label: "Dashboard", icon: "home", tone: "#e2b866", hero: "banniere", title: null, summary: "Ce panneau : port et ouverture automatique" },
   { id: "tools", label: "Outils & chemins", icon: "tools", tone: "#a8968a", hero: "banniere", title: "ombre", summary: "ffmpeg, yt-dlp et Python sur ce PC" },
 ];
@@ -24,8 +25,8 @@ const integer = (key, category, label, help, fallback, min, max, unit = "", extr
 const boolean = (key, category, label, help, fallback, extra = {}) => ({ key, category, label, help, type: "boolean", default: fallback, ...extra });
 
 export const FIELDS = [
-  { key: "DISCORD_TOKEN", category: "discord", label: "Token du compte principal", help: "Le compte qui fait tourner le bot. Ne le donne jamais à personne : il ouvre ton compte en entier.", type: "secret", required: true, pattern: DISCORD_TOKEN, patternHelp: "trois morceaux séparés par des points" },
-  { key: "EXTRA_TOKENS", category: "discord", label: "Comptes en plus", help: "Un token par ligne. Chaque compte en plus peut tenir un vocal de plus en même temps.", type: "secret-list", pattern: DISCORD_TOKEN, max: 8 },
+  { key: "DISCORD_TOKEN", category: "discord", label: "Token du compte principal", help: "Le compte qui fait tourner le bot. Ne le donne jamais à personne : il ouvre ton compte en entier.", type: "secret", required: true, pattern: TOKEN_PATTERN, patternHelp: "trois morceaux séparés par des points" },
+  { key: "EXTRA_TOKENS", category: "discord", label: "Comptes en plus", help: "Un token par ligne. Chaque compte en plus peut tenir un vocal de plus en même temps.", type: "secret-list", pattern: TOKEN_PATTERN, max: 8 },
   { key: "OWNER_IDS", category: "discord", label: "Owners", help: "IDs Discord qui ont tous les droits, en plus des comptes du bot.", type: "ids", max: 20 },
   { key: "PREFIX", category: "discord", label: "Préfixe des commandes", help: "Ce qu'on tape avant chaque commande. Avec un mot, un espace suit : « yabujin play ».", type: "text", default: "yabujin", pattern: /^[^\s#'"`\\]{1,16}$/u, patternHelp: "1 à 16 caractères, sans espace ni guillemet", placeholder: "yabujin" },
 
@@ -66,7 +67,7 @@ export const FIELDS = [
       { value: "invisible", label: "Invisible", tone: "#8a8a94" },
     ],
   },
-  { key: "PRESENCE_EMOJI", category: "presence", label: "Emoji du statut", help: "Devant le texte du statut perso. Un emoji normal, ou un emoji de serveur écrit <:nom:id> (il faut Nitro sur ce compte, sinon retour au 🩸). Logo prêt à envoyer comme emoji : assets/pp/emoji-yabujin.png.", type: "text", default: "🩸", pattern: STATUS_EMOJI, patternHelp: "un emoji, ou <:nom:id>", placeholder: "🩸 ou <:yabujin:123456789012345678>" },
+  { key: "PRESENCE_EMOJI", category: "presence", label: "Emoji du statut", help: "Devant le texte du statut perso. Un emoji normal, ou un emoji de serveur écrit :nom: (cherché dans tes serveurs) ou <:nom:id>. Il faut Nitro sur ce compte, sinon retour au 🩸. Logo prêt à envoyer comme emoji : assets/pp/emoji-yabujin.png.", type: "text", default: ":emojiyabujin:", pattern: STATUS_EMOJI, patternHelp: "un emoji, :nom: ou <:nom:id>", placeholder: ":emojiyabujin: ou <:yabujin:123456789012345678>" },
   { key: "PRESENCE_APP_ID", category: "presence", label: "Application Discord", help: "ID d'une application « Yabujin » : pochettes et bouton dans la présence.", type: "text", default: "", pattern: SNOWFLAKE, patternHelp: "un ID Discord (15 à 21 chiffres)", placeholder: "vide : pas de pochette" },
 
   {
@@ -134,6 +135,10 @@ export const FIELDS = [
   boolean("DASHBOARD", "dashboard", "Dashboard web", "Couper le dashboard le fera disparaître au prochain démarrage : pour le remettre, il faudra éditer .env à la main.", true, { warnOff: true }),
   integer("DASHBOARD_PORT", "dashboard", "Port", "Sur 127.0.0.1 seulement. Après redémarrage, la page bascule sur le nouveau port.", 7177, 1024, 65535),
   boolean("DASHBOARD_OPEN", "dashboard", "Ouvrir au démarrage", "Ouvre ce panneau dans ton navigateur à chaque lancement du bot.", false),
+  boolean("VAULT", "vault", "Coffre-fort", "Chaque owner et membre de la whitelist a son coffre privé : textes et images rangés par catégorie, réponses en MP.", true),
+  integer("VAULT_MAX_ITEMS", "vault", "Objets par membre", "Les owners n'ont pas de limite.", 500, 10, 100000, "objets"),
+  integer("VAULT_MAX_MB", "vault", "Place par membre", "Images comprises. Les owners n'ont pas de limite.", 200, 10, 100000, "Mo"),
+  { key: "VAULT_BANNED_WORDS", category: "vault", label: "Mots interdits", help: "Un texte ou un nom de catégorie qui contient un de ces mots est refusé. Majuscules, accents et polices fantaisie ne comptent pas. Les owners ne sont pas filtrés.", type: "list", pattern: /^[^,\s][^,]{0,39}$/u, patternHelp: "un mot ou une expression, sans virgule", max: 100, emptyLabel: "aucun", placeholder: "mot" },
   { key: "DASHBOARD_MUSIC_DIR", category: "dashboard", label: "Dossier de musique", help: "Fichiers audio et vidéo proposés dans la bibliothèque de la page Lecture. Vide : ton dossier Musique.", type: "path", default: "", placeholder: "C:/Users/toi/Music" },
 
   { key: "FFMPEG_PATH", category: "tools", label: "ffmpeg", help: "Chemin de ffmpeg.exe, ou juste ffmpeg s'il est dans le PATH.", type: "path", default: "ffmpeg", placeholder: "ffmpeg" },

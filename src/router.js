@@ -2,7 +2,7 @@ import { view } from "./ui/views.js";
 
 const HOUR = 3_600_000;
 
-const NOTE_COMMANDS = new Set(["note", "delnote"]);
+const PRIVATE_COMMANDS = new Set(["coffre", "cf", "vault"]);
 const TYPING_AFTER_MS = 1_200;
 const INTERNAL_ERRORS = new Set(["TypeError", "ReferenceError", "RangeError", "SyntaxError"]);
 
@@ -126,7 +126,7 @@ export function createRouter(app, commands) {
     }
 
     const args = space === -1 ? "" : body.slice(space + 1).trim();
-    screen?.event("command", user.name, `${name}${args && !NOTE_COMMANDS.has(name) ? ` ${args}` : ""}`, where);
+    screen?.event("command", user.name, `${name}${args && !PRIVATE_COMMANDS.has(name) ? ` ${args}` : ""}`, where);
     app.usage?.record(authorId, command.names[0]);
     const ctx = {
       app: local,

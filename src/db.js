@@ -29,9 +29,42 @@ CREATE TABLE IF NOT EXISTS names (
   first_seen INTEGER NOT NULL,
   last_seen INTEGER NOT NULL,
   folded TEXT NOT NULL DEFAULT '',
+  source TEXT,
   PRIMARY KEY (user_id, kind, scope, value)
 );
 CREATE INDEX IF NOT EXISTS names_by_user ON names (user_id, last_seen);
+CREATE TABLE IF NOT EXISTS vault_categories (
+  owner_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  locked INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, key)
+);
+CREATE TABLE IF NOT EXISTS vault_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  category TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  text TEXT,
+  folded TEXT NOT NULL DEFAULT '',
+  file TEXT,
+  mini TEXT,
+  width INTEGER,
+  height INTEGER,
+  bytes INTEGER NOT NULL DEFAULT 0,
+  animated INTEGER NOT NULL DEFAULT 0,
+  sha256 TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vault_counters (
+  owner_id TEXT PRIMARY KEY,
+  last INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS vault_by_number ON vault_items (owner_id, number);
+CREATE INDEX IF NOT EXISTS vault_by_category ON vault_items (owner_id, category, number);
+CREATE INDEX IF NOT EXISTS vault_by_hash ON vault_items (owner_id, sha256);
 CREATE TABLE IF NOT EXISTS usage (
   user_id TEXT NOT NULL,
   command TEXT NOT NULL,
@@ -81,7 +114,11 @@ function migrateNames(db) {
   if (!columns.includes("folded")) {
     db.exec("ALTER TABLE names ADD COLUMN folded TEXT NOT NULL DEFAULT ''");
   }
+  if (!columns.includes("source")) {
+    db.exec("ALTER TABLE names ADD COLUMN source TEXT");
+  }
   db.exec("CREATE INDEX IF NOT EXISTS names_by_folded ON names (folded)");
+  db.exec("CREATE INDEX IF NOT EXISTS names_by_first ON names (first_seen)");
   if (db.prepare("SELECT 1 FROM meta WHERE key = 'names_folded'").get()) {
     return 0;
   }

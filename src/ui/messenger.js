@@ -126,7 +126,7 @@ export class Messenger {
 
   async #compose(payload, files) {
     const { card, caption } = normalize(payload);
-    const attachments = files.map((file, index) => ({ attachment: file, name: `note-${index + 1}.webp` }));
+    const attachments = files.map((file, index) => (file?.attachment ? file : { attachment: file, name: `image-${index + 1}.webp` }));
     const text = this.#textOf(payload);
     const plain = outgoing(text);
     if (this.#style === "image" && card && this.#render) {

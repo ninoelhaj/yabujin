@@ -135,7 +135,7 @@ function matrix(x, y, angle, scale) {
   return (px, py) => [x + px * cos - py * sin, y + px * sin + py * cos];
 }
 
-export function centipedeScene(width, height, options = {}) {
+function centipedeScene(width, height, options = {}) {
   const scale = options.scale ?? 0.75;
   const fps = options.fps ?? 12;
   const local = scale;

@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.13-b3122b?style=flat-square&logo=nodedotjs&logoColor=white&labelColor=5c0614" alt="Node 22.13 ou plus">
   <img src="https://img.shields.io/badge/discord-selfbot-b3122b?style=flat-square&logo=discord&logoColor=white&labelColor=5c0614" alt="selfbot Discord">
   <img src="https://img.shields.io/badge/plateforme-windows-b3122b?style=flat-square&labelColor=5c0614" alt="Windows">
-  <img src="https://img.shields.io/badge/tests-371%20OK-b3122b?style=flat-square&labelColor=5c0614" alt="371 tests">
+  <img src="https://img.shields.io/badge/tests-459%20OK-b3122b?style=flat-square&labelColor=5c0614" alt="459 tests">
   <a href="https://github.com/ninoelhaj"><img src="https://img.shields.io/badge/sk8rt-profil-b3122b?style=flat-square&logo=github&logoColor=white&labelColor=5c0614" alt="Profil"></a>
 </p>
 
@@ -127,6 +127,10 @@ Un panneau d'admin s'ouvre dans ton navigateur, sur ce PC seulement. Il montre t
 | Lecture | Lecteur complet (détail juste en dessous) : lancer un lien ou une recherche, se déplacer dans le titre, pause, file d'attente, volume, et la bibliothèque de tes fichiers audio et vidéo |
 | Journal | Tout ce que la console affiche, en direct, avec un filtre par type (commandes, lecture, vocal, avertissements, erreurs, infos) et un bouton **Pause** |
 | Accès | Whitelist, blacklist et silences anti-spam, avec noms et avatars. Ajouter ou retirer de la whitelist, blacklister pour 1 h, 24 h, 7 jours ou définitivement, débannir, lever un silence. Clique sur un ID pour le copier |
+| Collecte | Profils suivis, noms relevés, relevés du jour et doublons évités. Graphe des nouveaux profils et noms par jour (14 jours). Part de chaque compte et serveurs couverts. Recherche dans tous les noms (pseudo, nom affiché, surnom ou ID), fiche d'une personne avec chaque nom, sa source et ses dates, bouton **Oublier ces noms**. Derniers relevés en direct. Boutons **Scanner maintenant** et **Sauvegarder la base** |
+| Comptes | Chaque compte Discord du bot : nom, avatar, en ligne, Nitro, serveurs et les 4 derniers caractères de son token. Ajouter un compte avec son token (testé, puis connecté sans redémarrer), retirer un compte en plus, copier le profil d'un compte modèle sur les autres (détail plus bas) |
+| Coffre | Tous les coffres-forts (le tien en premier) : grille des textes et des miniatures, recherche en direct, filtres par catégorie, type et date. Clic sur un objet pour l'ouvrir en grand, télécharger l'image, copier le texte ou le supprimer. Verrouiller ou rouvrir une catégorie, retirer une catégorie vide. Ranger dans ton coffre un texte ou des images glissées |
+| Images | Toutes les images du bot au même endroit : logo, emoji du statut, logo des autres thèmes, bannière, décors prunier et grues, épines, pochette, miniature Go Live et fond du lecteur. Glisser-déposer ou **Remplacer**, **Revenir à l'ancienne** (détail plus bas) |
 | Système | Mémoire, processeur, réactivité du bot, taille de la base. Versions de Node, ffmpeg et yt-dlp, encodeur, réglages actifs (sans aucun secret) et contenu de la base |
 | Réglages | Tout le `.env` de A à Z, rangé en 12 catégories illustrées (voir plus bas) |
 
@@ -142,9 +146,28 @@ Un panneau d'admin s'ouvre dans ton navigateur, sur ce PC seulement. Il montre t
 - **Envoyer un mp3** : glisse un ou plusieurs fichiers sur la carte (ou clique dessus pour les choisir). Ils sont copiés dans `data/envois/`. Avec **Lancer dès l'envoi**, le premier part tout de suite et les suivants vont dans la file. Formats : mp3, wav, flac, m4a, aac, ogg, opus, wma, mp4, mkv, webm, mov, avi. 512 Mo max par fichier. La corbeille supprime un fichier envoyé (jamais ceux de ton dossier Musique).
 - La durée d'un fichier local est lue par ffmpeg : la barre de progression marche aussi pour tes mp3, et le titre s'affiche sans `.mp3`.
 
+**Comptes : ajouter, retirer, synchroniser**
+
+- **Ajouter un compte** : colle son token puis **Tester** ou **Brancher**. Le bot demande d'abord à Discord à qui il appartient (token faux ou expiré, token de bot, compte déjà branché : refusé avec un message clair). **Brancher** l'ajoute à `EXTRA_TOKENS` dans le `.env` (avec une copie de l'ancien dans `data/env-backups/`), connecte le compte tout de suite et relève ses serveurs pour la collecte. Si la connexion échoue, le token est retiré du `.env`. 8 comptes en plus au maximum.
+- **Retirer** un compte en plus : il se déconnecte et son token sort du `.env`. Le compte principal ne se retire pas d'ici (change `DISCORD_TOKEN` dans les réglages).
+- **Le token ne ressort jamais** : la page n'affiche que ses 4 derniers caractères, et ni le journal ni la console ne l'écrivent.
+- **Synchroniser le profil** : choisis un compte modèle et ce qu'il faut copier (photo de profil, bannière, nom affiché, bio, pronoms). Les autres comptes sont mis à jour **un par un, espacés de 45 s à 1 min**, avec quelques secondes entre chaque changement, pour ne pas alerter Discord. La page suit chaque compte (fait, en partie, raté) et **Arrêter** coupe après le compte en cours.
+  - La bannière et une photo animée demandent Nitro sur le compte qui les reçoit : sans Nitro, la bannière est sautée et la photo est copiée en version fixe.
+  - Si Discord demande un captcha, la synchro s'arrête aussitôt : connecte-toi une fois avec ce compte dans l'appli, puis relance.
+  - Le pseudo (@) ne se copie pas : Discord demande le mot de passe du compte pour le changer.
+  - La synchro ne part jamais toute seule : seulement quand tu cliques.
+
+**Images : tout remplacer sans redémarrer**
+
+- **Une carte par image**, avec son aperçu (damier sous les images transparentes), sa taille, son poids, ce qui l'utilise et la date du dernier changement.
+- **Remplacer** : glisse une image sur la carte ou clique sur **Remplacer**. PNG, JPEG, WebP, GIF ou AVIF, 15 Mo au plus. Le bot vérifie que c'est une vraie image, la tourne selon sa photo d'origine, puis la réenregistre proprement : les métadonnées (position GPS, appareil, auteur) disparaissent.
+- **Mise à la bonne taille** : l'emoji du statut devient un carré 128 × 128 à fond transparent (prêt à envoyer comme emoji `emojiyabujin` sur un serveur). La miniature Go Live et le fond du lecteur sont recadrés à la taille de l'ancienne image. Les autres sont seulement réduites si elles sont très grandes. Un message prévient si une image qui devrait être transparente ne l'est pas.
+- **Appliqué tout de suite** : cartes laque et rouge, logo des autres thèmes, lecteur Coran, aperçus et dashboard utilisent la nouvelle image dès le message suivant. Seul un fond du lecteur ajouté alors qu'il n'existait pas au démarrage attend le prochain lancement.
+- **Revenir à l'ancienne** : les 5 dernières versions de chaque image sont gardées dans `data/images-anciennes/`. Revenir en arrière garde aussi la version actuelle, donc un second clic la remet.
+
 **Réglages : le `.env` sans ouvrir le fichier**
 
-- **12 catégories** : comptes Discord, accès et serveurs, réponses et cartes, présence, musique, vidéo et Go Live, file et limites, anti-spam, TikTok, dashboard, outils et chemins. Chacune a son en-tête illustré avec les visuels de Yabujin.
+- **12 catégories** : comptes Discord, accès et serveurs, réponses et cartes, présence, musique, vidéo et Go Live, file et limites, anti-spam, TikTok, coffre-fort, dashboard, outils et chemins. Chacune a son en-tête illustré avec les visuels de Yabujin.
 - **Chaque réglage** affiche son nom, une explication, sa variable (`DEFAULT_VOLUME`…) et sa valeur par défaut. Le contrôle dépend du réglage : interrupteur, curseur, choix en cartes illustrées, liste d'ID en pastilles, case à cocher.
 - **Thème des cartes** : les 13 thèmes s'affichent en vrai. Le bot dessine pour chacun une carte « lecture en cours » avec ton profil. Le style texte montre un vrai aperçu NFO. La musique (caméra ou Go Live) et l'animation (page README, mille-pattes) ont aussi leurs images.
 - **Secrets** (tokens Discord) : jamais affichés ni envoyés à la page. On voit seulement « Enregistré » ou « Vide ». **Remplacer** colle une nouvelle valeur, **Effacer** retire un secret facultatif. Le token principal ne peut pas être vidé.
@@ -172,6 +195,8 @@ Un panneau d'admin s'ouvre dans ton navigateur, sur ce PC seulement. Il montre t
 - Le cookie de session est `HttpOnly` et `SameSite=Strict`, et ne contient pas la clé.
 - Les requêtes qui viennent d'un autre site, d'une autre adresse (anti DNS rebinding) ou sans l'en-tête du panneau sont refusées.
 - Les corps de requête sont limités à 4 Ko, et seule une liste fermée d'actions est acceptée, chacune vérifiée (ID Discord, compte, volume, durée, position).
+- Les routes de la collecte (`/api/collect/search`, `person`, `recent`, `stats`) ne font que lire, avec la même session. Le scan, la sauvegarde et l'oubli passent par la liste fermée d'actions.
+- Les images ne s'envoient que par `/api/images/<image>` (même session, même en-tête, même origine), dans une liste fermée de 10 images : aucun nom de fichier ne vient de la page. Les comptes se lisent par `/api/accounts` (sans aucun token) et se modifient seulement par la liste fermée d'actions.
 - Les envois de fichiers ne passent que par `/api/upload`, avec les mêmes protections (cookie, en-tête du panneau, même origine). Le nom est nettoyé (pas de dossier, pas de nom réservé Windows), seuls les formats audio et vidéo sont acceptés, la taille est comptée pendant l'envoi et un fichier coupé ou trop lourd est effacé.
 - La bibliothèque ne lit que son dossier Musique et `data/envois/` : un chemin qui en sort (`..`, chemin absolu, lecteur) est refusé.
 - La page interdit tout script externe (CSP stricte), n'insère jamais de HTML venant des données, et n'ouvre que des liens `http` ou `https`.
@@ -312,6 +337,19 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 | `yabujin info <id>` | Fiche d'un compte par son ID, même hors serveur |
 | `yabujin prevnames @user` | Anciens pseudos, noms affichés et surnoms (`pn` en raccourci, sans @user : les tiens) |
 
+**Coffre-fort** (owners et membres, chacun le sien ; `cf` en raccourci)
+
+| Commande | Effet |
+|---|---|
+| `yabujin coffre` | Tes catégories, avec le nombre d'objets, la place prise et l'état de chaque verrou |
+| `yabujin coffre ajoute <catégorie> <texte>` | Range un texte, ou les images jointes au message (10 au plus, le texte devient leur légende). Catégorie de plusieurs mots entre guillemets : `"mes idées"` |
+| `yabujin coffre liste [catégorie] [images\|textes] [24h\|7j\|30j] [page 2]` | Parcourt avec des filtres, 12 objets par page, avec les miniatures des images |
+| `yabujin coffre cherche <mots>` | Cherche dans les textes et les noms de catégorie |
+| `yabujin coffre voir <n°>` | Ouvre un objet : le texte entier, ou l'image en grand |
+| `yabujin coffre supprime <n°>` | Supprime un objet. Avec un nom de catégorie vide : retire la catégorie |
+| `yabujin coffre verrou <catégorie>` · `deverrou <catégorie>` | Met une catégorie en lecture seule, ou la rouvre |
+| `yabujin coffre @user [liste…]` | Owners seulement : ouvre le coffre d'un membre |
+
 **Owner**
 
 | Commande | Effet |
@@ -340,15 +378,28 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 
 **Prevnames** : `yabujin prevnames @user`
 - Le bot retient chaque pseudo, nom affiché et surnom de serveur qu'il voit, avec sa date de première et de dernière apparition.
-- Il les relève quand quelqu'un écrit, change de nom, arrive sur un serveur ou entre dans un vocal.
-- Au démarrage, il enregistre tous les profils déjà connus.
+- Il les relève quand quelqu'un écrit ou modifie un message, réagit, commence à écrire, change de nom, arrive sur un serveur ou entre dans un vocal, et quand une fiche est ouverte.
+- Chaque nom garde sa source : la façon dont il a été vu la première fois (message, vocal, arrivée, réaction, frappe, fiche, scan…).
 - Seuls les noms sont gardés, jamais les messages.
+
+**Collecte sans trou**
+- **Scans** : au démarrage, le bot enregistre tous les profils déjà connus. Il recommence 5 s après chaque reconnexion à Discord, puis toutes les 2 h. Quand un compte rejoint un serveur, il relève aussitôt les membres déjà visibles. Les scans passent par lots de 2 000 profils pour ne jamais bloquer le bot (64 000 profils relevés sans gêner la musique).
+- **Rien ne se perd à l'écriture** : si la base refuse une écriture (fichier verrouillé, disque plein), les relevés attendent en mémoire (50 000 au plus) et le bot réessaie après 1 s, puis 2 s, 4 s… jusqu'à 1 min. À l'arrêt, ce qui attend encore est gardé dans `data/prevnames-attente.json` et repris au lancement suivant.
+- **Sauvegarde quotidienne** : une fois par jour, une copie de la base est faite dans `data/sauvegardes/quotidiennes/` (`yabujin-AAAA-MM-JJ.db`), sans arrêter le bot. Chaque copie est vérifiée par SQLite avant d'être gardée, et seules les 7 dernières restent (environ 35 Mo chacune aujourd'hui).
+- **Contrôle dans le dashboard** : la page Santé a une carte « Collecte » avec les relevés du jour par source, le dernier événement reçu, le dernier scan (raison, profils vus, écrits), ce qui attend d'être écrit et la dernière sauvegarde. Une pastille verte dit que tout tourne ; elle passe à l'orange après 15 min sans rien recevoir ou si la sauvegarde rate, et au rouge si des relevés attendent d'être écrits.
+- **Plusieurs comptes, une seule collecte** : tous les comptes écrivent dans la même base, et un seul coordinateur les gère.
+  - Un relevé capté par deux comptes en même temps (même vocal, même message) n'est écrit qu'une fois. Le dashboard compte ces doublons évités.
+  - Quand les comptes sont dans des serveurs différents, chaque surnom est gardé avec son serveur : la collecte réunit ce que chaque compte voit.
+  - Les scans passent dans une seule file pour tous les comptes. Le scan régulier fusionne les caches de tous les comptes et retire les doublons avant d'écrire. Une reconnexion ne rescanne que le compte concerné.
+  - Le cache d'un compte peut être en retard (un pseudo changé que ce compte n'a pas encore reçu). Un scan ou une réaction ne peut donc jamais faire repasser un ancien nom devant le nouveau : seuls les relevés en direct (message, vocal, arrivée, frappe, changement de profil, fiche) avancent la date de dernière vue d'un ancien nom.
+  - La page Collecte montre ce que chaque compte voit et apporte, et combien de serveurs sont communs à plusieurs comptes ou propres à un seul.
+- **Limite honnête** : Discord n'envoie au compte que ce qu'il voit. Une personne jamais croisée (aucun serveur commun, aucun message, aucun vocal) ne laisse aucun nom.
 
 **Fiche et recherche** : `yabujin info` (ou `infos`, `whois`, `ui`). L'ancienne commande `whowas` est fondue dedans.
 - Avec une mention ou un ID : la fiche de ce compte. Avec un texte : une recherche dans tous les noms relevés (pseudos, noms affichés, surnoms, anciens comme actuels). Les correspondances exactes passent d'abord, puis les noms qui commencent pareil, puis ceux qui le contiennent ; la fiche s'ouvre sur le résultat le plus probable (exact et vu le plus récemment), et un encadré « Recherche » liste les autres (6 au plus) avec le nom trouvé, le serveur pour un surnom et la date.
 - Majuscules, accents et polices fantaisie ne comptent pas : `𝓶𝓪𝓽𝓬𝓱𝓪`, `ᴍᴀᴛᴄʜᴀ`, `Ｍａｔｃｈａ` et `Mâtcha` sont tous retrouvés avec `matcha`. Rapide même avec 150 000 noms (forme simplifiée et indexée).
 - **En-tête** : avatar, nom en or, pastille OWNER (ou tag de serveur Discord), badges Discord, @pseudo, pronoms et bio, puis les chiffres : âge du compte, suivi par le bot depuis, noms portés (variantes d'un même nom comptées une fois), serveurs en commun, arrivée sur ce serveur, commandes.
-- **Graphe des relations**, animé (étoiles qui scintillent, liens parcourus par une lueur, nœuds qui respirent, anneau doré qui tourne autour de la personne), rangé par secteurs : noms portés à gauche (du plus récent en haut au plus ancien), serveurs en commun à droite (par ordre alphabétique, avec leur icône), amis en commun en bas, comptes liés (Spotify, Steam…) en haut. Un surnom est relié à son serveur, même si la personne l'a quitté. Les **autres comptes qui ont porté exactement un de ses noms** sont reliés à ce nom, à l'extérieur, en pointillés rouges : utile pour repérer un double compte. Une légende en haut donne les totaux, sans titre.
+- **Graphe des relations**, au style laque : fond laqué avec une branche de prunier dorée en filigrane et des vagues seigaiha qui glissent en bas, ensō doré au pinceau autour de l'avatar, liens courbes en or parcourus par un pouls de lumière qui part de la personne, halos qui respirent. Chaque type a sa forme : losange d'or pour un nom, vignette cerclée d'or pour un serveur, médaillon pour un ami, sceau rouge (hanko) pour un autre compte au même pseudo, anneau doré pour un compte lié. Rangement : noms portés en colonne à gauche (du plus récent en haut), serveurs en commun puis tag et comptes liés (Spotify, Steam…) en colonne à droite, autres comptes au même pseudo en sceaux rouges en haut à gauche, au-dessus du nom qu'ils partagent, amis en commun en bas. Au plus 6 noms, 6 serveurs, 4 mêmes pseudos et 4 amis sont dessinés pour rester lisibles : le reste est annoncé (« +2 autres noms ») et la légende donne toujours les vrais totaux. Un surnom est relié à son serveur, même si la personne l'a quitté.
 - **Fiabilité des données** : un serveur n'est ajouté que si son identifiant est un vrai ID Discord ; la personne n'est jamais reliée à elle-même ; un ami qui porte aussi le même pseudo n'apparaît qu'une fois ; les variantes d'un même nom (polices fantaisie) forment un seul nœud ; les limites (8 noms, 8 serveurs, 10 mêmes pseudos, 8 amis, 4 comptes liés) sont annoncées dans la légende, rien n'est inventé.
 - **Pseudos piégés** : caractères invisibles (espaces de largeur nulle, remplissage coréen, braille vide, sélecteurs de variante), inversions de sens d'écriture, zalgo (accents empilés à l'infini) et caractères géants sont nettoyés partout (fiche, recherche, graphe). Un nom vide une fois nettoyé s'affiche « (nom invisible) ». Les noms trop longs sont coupés proprement avec « … », mesurés à la vraie largeur dans le graphe.
 - **Sources** : le profil Discord, celui qu'on voit en cliquant sur la personne (avec la liste des amis et serveurs en commun, gardé 10 minutes en mémoire), et ce que le bot a déjà : noms relevés, whitelist et blacklist, compteur de commandes. Pas de suivi de présence ni de messages.
@@ -360,7 +411,7 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 - « Sons demandés » additionne `play`, `video`, `tiktoklive`, `quran` et `tiktok`.
 
 **Base de données**
-- Tout est dans `data/yabujin.db` (SQLite intégré à Node, aucune dépendance) : whitelist, blacklist, prevnames, compteur de commandes.
+- Tout est dans `data/yabujin.db` (SQLite intégré à Node, aucune dépendance) : whitelist, blacklist, prevnames, compteur de commandes, contenu du coffre-fort. Les images du coffre sont à part, dans `data/coffre/<ID du membre>/`.
 - L'ancien `data/access.json` est importé au premier démarrage, puis renommé en `.migre`.
 - Les notes ont été retirées le 5 décembre 2026 : leurs tables sont supprimées au démarrage suivant, et les notes existantes sont sauvegardées dans `data/sauvegardes/notes-avant-retrait-2026-12-05.zip`.
 
@@ -368,6 +419,34 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 - L'extraction yt-dlp travaille en parallèle sur tous les cœurs (jusqu'à 16), et les prochains titres sont préparés à l'avance (`MEDIA_PREFETCH` : un tiers des cœurs logiques, six au plus).
 - La réserve de threads de Node suit le nombre de cœurs.
 - Le Go Live est encodé par la carte graphique, et la caméra musique par x264 en preset `medium`, pour une meilleure image au même débit.
+
+</details>
+
+<details>
+<summary><b>✦ Coffre-fort</b></summary>
+
+<br>
+
+Chaque owner et chaque membre de la whitelist a son coffre privé : des textes et des images rangés par catégorie. Personne ne voit le coffre d'un autre, sauf les owners.
+
+**Ranger**
+- Dans Discord : `yabujin coffre ajoute <catégorie> <texte>`, avec ou sans images jointes. Dans le dashboard : page **Coffre**, un texte ou des images glissées (ton coffre d'owner).
+- **Images** : PNG, JPEG, WebP, GIF et AVIF, 10 Mo au plus chacune, 10 par envoi. Elles sont vérifiées (vraie image, pas plus de 40 mégapixels, GIF de 120 images au plus), redressées, réduites à 2 560 px au plus et réenregistrées en WebP. Toutes leurs métadonnées sont retirées (position GPS, appareil, auteur). Un GIF animé reste animé.
+- **Doublons** : une image déjà présente dans ton coffre est refusée avec son numéro, et une image envoyée deux fois dans le même message n'est rangée qu'une fois.
+- Les pièces jointes ne sont téléchargées que depuis le CDN de Discord, avec une limite de taille et de temps.
+- Chaque objet reçoit un numéro qui ne sera jamais réutilisé, même après une suppression.
+
+**Retrouver**
+- Par catégorie, par type (images ou textes), par date (24 h, 7 jours, 30 jours) et par mots. Majuscules, accents et polices fantaisie ne comptent pas.
+- Le dashboard montre tous les coffres (le tien en premier) en grille, avec la recherche en direct, les filtres et un clic pour ouvrir en grand, télécharger l'image ou copier le texte.
+
+**Protéger**
+- **Réponses en MP** : quand un membre tape une commande du coffre dans un serveur, la réponse part en message privé et seul un petit avis reste dans le salon. La console note la commande sans son texte. Depuis le compte du bot lui-même, la réponse s'affiche là où la commande est tapée (Discord ne permet pas de s'écrire en MP) : utilise plutôt une conversation privée ou le dashboard.
+- **Verrous** : `coffre verrou <catégorie>` met une catégorie en lecture seule (rien ne s'ajoute ni ne se supprime). Le membre la rouvre avec `deverrou`. Un owner peut verrouiller la catégorie d'un membre : seul un owner peut alors la rouvrir.
+- **Mots interdits** (`VAULT_BANNED_WORDS`) : un texte ou un nom de catégorie qui en contient un est refusé, même écrit en majuscules, avec des accents ou en police fantaisie. Les owners n'y sont pas soumis.
+- **Place** : `VAULT_MAX_ITEMS` objets (500 par défaut) et `VAULT_MAX_MB` Mo (200 par défaut) par membre, 30 catégories au plus, 2 000 caractères par texte. Les owners n'ont pas de limite.
+- `VAULT=false` coupe le coffre. Le contenu reste sur le disque.
+- **Sauvegarde** : la sauvegarde quotidienne de la base garde la liste du coffre et ses textes, mais pas les images de `data/coffre/`. Copie ce dossier si tu veux les garder ailleurs.
 
 </details>
 
@@ -460,7 +539,7 @@ Le thème se choisit avec `REPLY_THEME` :
 - **état** : en-tête uptime / ping / RAM / file avec icônes, puis des tuiles : le volume en jauge circulaire avec sa barre, la whitelist et la blacklist avec leur grand pictogramme ;
 - **fiche, listes** : même grammaire, avec la photo de profil de chaque personne et une pastille d'icône à côté du titre.
 
-Les icônes sont dessinées en code (`src/ui/rouge-icons.js`, traits arrondis, aucune image téléchargée) : elles restent nettes à toutes les tailles. Les pochettes de la file et du bandeau sont virées au rouge comme la grande ; les images des notes gardent leurs couleurs. Une image absente ou illisible est simplement sautée.
+Les icônes sont dessinées en code (`src/ui/rouge-icons.js`, traits arrondis, aucune image téléchargée) : elles restent nettes à toutes les tailles. Les pochettes de la file et du bandeau sont virées au rouge comme la grande. Une image absente ou illisible est simplement sautée.
 
 Les polices sont dans `assets/fonts/` : Clash Display (titres) et Satoshi (textes), de Fontshare, sous licence ITF Free Font License (gratuite, usage perso et commercial, mais les fichiers de police ne doivent pas être redistribués : ils ne sont pas dans le dépôt, voir l'installation). Sans elles, le thème retombe sur Segoe UI. Le mot YABUJIN écrit à la verticale sur le panneau photo est en Ace Records (Jonathan S. Harris, TattooWoo), une police tribale gratuite en usage personnel seulement (licence dans `assets/fonts/AceRecords-Licence.txt`, une licence payante est demandée pour un usage commercial). Il est rouge, avec un halo sombre qui le garde lisible même sur une pochette rouge vif, et la paire U-J est resserrée à la main. **Qualité.** Toute la carte est dessinée en double résolution : 2400×1528 pour une mise en page pensée en 1200×764. Textes, dégradés, photos, bordures et filets sont nets sur téléphone (écrans 2× et 3×) et quand on ouvre l'image en grand. Les petits textes gardent des lettres bien espacées. Pour la pochette d'un titre YouTube, le bot cherche d'abord la vraie pochette d'album sur Deezer (1000×1000, la même que celle du lecteur caméra, gardée en cache) ; sinon il télécharge en même temps la miniature d'origine, la version 1280×720 et la version standard, puis garde la plus grande. Les photos de profil sont prises en 512 px pour la fiche et en 256 px ailleurs, les icônes de serveur en 128 px, pour ne jamais être agrandies. Une photo qui doit quand même être agrandie (la bannière du bot ne fait que 1024×361) reçoit un renforcement de netteté dosé selon l'agrandissement. Le WebP qualité 95 a été comparé au zoom à l'image d'origine : aucune différence visible, alors qu'un WebP sans perte pèserait trois fois plus et prendrait 1,5 s de plus.
 
@@ -501,7 +580,7 @@ Le compte n'accepte jamais une demande d'ami tout seul : c'est à un owner de le
 
 **Réponses en page README (par défaut, `REPLY_ANIMATION=readme`).** Chaque réponse est la page du README en animation, en format paysage pour que Discord l'affiche en grand (il limite la hauteur des images à environ 350 pixels) :
 - à gauche : le logo YABUJIN au U doré, le Draco et le mille-pattes qui se balade, les gants rouges, et le titre de la réponse écrit sur le ruban doré ;
-- à droite : un titre en gothique rouge chromé (Lecture, File, Commandes, Notes…) entre deux filets, comme « Projets », puis une carte bordeaux au style des cartes Projets (double bordure à coins coupés, gemmes aux angles, étiquettes en losange).
+- à droite : un titre en gothique rouge chromé (Lecture, File, Commandes, Prevnames…) entre deux filets, comme « Projets », puis une carte bordeaux au style des cartes Projets (double bordure à coins coupés, gemmes aux angles, étiquettes en losange).
 
 L'image a les proportions du cadre de Discord (environ 550 × 350). La taille du texte est choisie pour chaque réponse : la plus grande qui tient dans le cadre. Une lecture a donc un texte bien plus gros qu'une aide complète. L'en-tête YABUJIN garde toujours sa grande taille. Quand une réponse a plusieurs sections (aide, prevnames), elles s'écoulent sur deux colonnes équilibrées, comme dans un journal. Dans l'aide, les commandes sont écrites sans le préfixe pour gagner de la place.
 
@@ -579,16 +658,15 @@ Les cartes sont dessinées par `src/ui/cards.js` (avec `src/ui/rouge-card.js` po
 | Mode Coran | « Coran en caméra », sourate et récitateur, statut 📖 |
 | En pause (depuis le panneau) | « En pause · demandé par … », statut ⏸️ avec le titre |
 | Au repos | « Joue à Yabujin · En attente d'un son », avec un texte qui tourne toutes les 30 s : aide, nombre de serveurs et de groupes, sons lancés aujourd'hui |
-| Toujours | Statut personnalisé (🩸 par défaut, ou ton emoji logo, voir plus bas) qui reprend le son en cours ou la ligne du moment |
+| Toujours | Statut personnalisé (emoji `:emojiyabujin:` par défaut, 🩸 en secours, voir plus bas) qui reprend le son en cours ou la ligne du moment |
 
 Pour avoir la pochette du son et le bouton : crée une application gratuite nommée « Yabujin » sur le portail développeur de Discord (discord.com/developers/applications), copie son identifiant (Application ID) dans `PRESENCE_APP_ID`. Sans ça, la présence marche quand même, avec le logo du compte à la place de la pochette. `PRESENCE_STATUS` choisit le statut : `online`, `idle`, `dnd` ou `invisible`.
 
-**Le logo Yabujin à la place du 🩸.** Discord n'accepte un emoji de serveur dans le statut perso que si le compte a **Nitro** : sans Nitro, le bot garde le 🩸 et le signale une fois dans la console.
-1. Dans un serveur où tu peux gérer les emojis : Paramètres du serveur → Emoji → Envoyer, avec `assets/pp/emoji-yabujin.png` (le logo détouré en 128×128, 11 Ko), nommé `yabujin`.
-2. Dans n'importe quel salon, écris `\:yabujin:` et envoie : Discord affiche le code de l'emoji, du genre `<:yabujin:123456789012345678>`.
-3. Colle ce code dans **Réglages → Présence → Emoji du statut** (ou `PRESENCE_EMOJI=` dans `.env`), puis relance le bot.
+**Le logo Yabujin dans le statut.** Par défaut, le bot cherche l'emoji `:emojiyabujin:` dans les serveurs du compte et le met devant le statut perso. Discord n'accepte un emoji de serveur dans le statut que si le compte a **Nitro** : sans Nitro, ou si l'emoji est introuvable, le bot met le 🩸 et le signale une fois dans la console.
+1. Dans un serveur où tu es, avec le droit de gérer les emojis : Paramètres du serveur → Emoji → Envoyer, avec `assets/pp/emoji-yabujin.png` (le logo détouré en 128×128, 11 Ko), nommé `emojiyabujin`.
+2. Relance le bot : il trouve l'emoji tout seul.
 
-Un emoji normal marche aussi sans Nitro (`PRESENCE_EMOJI=🔥`).
+Pour un autre emoji de serveur, mets `:nom:` ou le code complet `<:nom:id>` (écris `\:nom:` dans un salon pour l'avoir) dans **Réglages → Présence → Emoji du statut** (ou `PRESENCE_EMOJI=` dans `.env`), puis relance le bot. Un emoji normal marche aussi sans Nitro (`PRESENCE_EMOJI=🔥`).
 
 Discord ne montre aucune activité pour un compte invisible ou hors ligne. Au démarrage, le bot met donc le statut enregistré du compte sur `PRESENCE_STATUS`, et la console l'indique (« statut · invisible → online »). Si la présence est refusée, l'erreur s'affiche dans la console. Si le même compte est aussi ouvert dans l'appli Discord (PC ou téléphone), ferme-la : sa présence peut cacher celle du bot.
 
@@ -732,7 +810,7 @@ Les tokens donnent un accès complet aux comptes : ne les partage jamais et gard
 | `JOIN_DAILY_LIMIT` | `5` | Serveurs rejoints au plus par compte et par jour avec `join` |
 | `PRESENCE` | `true` | Présence du compte : écoute en cours, ou texte tournant au repos |
 | `PRESENCE_STATUS` | `online` | `online`, `idle`, `dnd` ou `invisible` |
-| `PRESENCE_EMOJI` | 🩸 | Emoji devant le statut perso : un emoji normal, ou un emoji de serveur `<:nom:id>` (Nitro obligatoire, sinon retour au 🩸) |
+| `PRESENCE_EMOJI` | `:emojiyabujin:` | Emoji devant le statut perso : un emoji normal, ou un emoji de serveur `:nom:` (cherché dans les serveurs du compte) ou `<:nom:id>` (Nitro obligatoire, sinon retour au 🩸) |
 | `PRESENCE_APP_ID` | vide | Identifiant d'une application Discord « Yabujin » : pochettes et bouton dans la présence |
 | `REPLY_ANIMATION` | `readme` | `readme` : chaque réponse est la page du README animée. `mille-pattes` : cartes du thème avec le mille-pattes au Draco. `off` : cartes fixes |
 | `REPLY_THEME` | `laque` | Thème des cartes : `laque` (style du dashboard, animé), `rouge`, `profil`, `retro`, `givre`, `givre-simple`, `terminal`, `neon`, `polaris`, `aurore`, `blizzard`, `minuit`, `cristal`, `sang` |
@@ -785,7 +863,7 @@ Les tokens donnent un accès complet aux comptes : ne les partage jamais et gard
 npm test
 ```
 
-371 tests en 13 s environ, sans Discord, sans toucher au vrai `.env` ni à `data/` : chaque test travaille dans un dossier temporaire et une base SQLite jetable.
+459 tests en 20 s environ, sans Discord, sans toucher au vrai `.env` ni à `data/` : chaque test travaille dans un dossier temporaire et une base SQLite jetable.
 
 | Fichier | Ce qui est vérifié |
 |---|---|
@@ -795,10 +873,15 @@ npm test
 | `env-file.test.js` | Écriture du `.env` : guillemets, retours à la ligne refusés, doublons fusionnés, sauvegarde, refus si le fichier a changé |
 | `guard.test.js` | Anti-spam : délai, rafale, silence, ban à la récidive, doublons, répétitions, owners |
 | `storage.test.js` | Whitelist et blacklist (owners intouchables, bans expirés), prevnames |
+| `images.test.js` | Chaque image du bot listée une fois, image réenregistrée sans métadonnées, emoji en carré 128 transparent, recadrage à la taille de l'ancienne, faux fichier, fichier vide, trop lourd ou trop petit et place inconnue refusés, retour à l'ancienne dans les deux sens, 5 versions gardées, aperçu léger |
+| `accounts.test.js` | Token jamais montré (4 derniers caractères), test auprès de Discord, token refusé, faux, déjà branché ou de bot, ajout au `.env` avec copie puis connexion, token retiré si la connexion échoue, 8 comptes en plus au plus, retrait (jamais le principal), synchro du profil un compte à la fois avec bannière sautée sans Nitro, arrêt net sur captcha |
+| `collect-api.test.js` | Comptes listés sans token, token refusé jamais écrit, image reçue seulement avec l'en-tête du panneau, aperçu, routes de la collecte fermées sans session, recherche par nom ou par ID, recherche trop courte refusée, historique d'une personne, derniers relevés, statistiques sur 14 jours, lecture seule, scan, sauvegarde et oubli depuis le panneau |
+| `collect.test.js` | Source de chaque relevé, base qui refuse d'écrire puis réessai sans perte, attente gardée à l'arrêt et reprise, fichier d'attente abîmé mis de côté, scans par lots, événements écoutés (messages, réactions, frappe, vocal, arrivées), nouveau scan après reconnexion et sur un nouveau serveur, plusieurs comptes (même relevé écrit une fois, serveurs différents réunis, caches fusionnés, ancien nom jamais remis devant, compte retiré), totaux et nouveaux par jour, sauvegarde vérifiée et 7 jours gardés, carte Collecte du dashboard |
 | `people.test.js` | Polices fantaisie ramenées au texte simple, recherche de pseudo classée (exact, début, milieu), ancienne base préparée une seule fois avec index, compteur de commandes, fiche tirée du profil Discord ou de l'historique seul, carte image rendue, commande `info` (fiche, recherche, mention, pseudo trop court, aucun résultat) et absence des anciennes commandes `whowas` et `note`, à travers le vrai routeur |
 | `cards.test.js` | Thème rouge : aide, lecture, file (même très longue), état et listes en 2400×1528 PNG à fond transparent (coin vide vérifié) sans réseau et sous la limite d'envoi, nom de fichier en .png, confirmations et erreurs en bandeau transparent, une icône dédiée par commande de l'aide, pochettes et avatars transmis à la file et au bandeau |
 | `player.test.js` | Salon vocal plein ou interdit : refus immédiat, sans attendre le délai de connexion de Discord |
 | `crossfade.test.js` | Vrai lecteur, vraie librairie et vrai ffmpeg sur un faux salon vocal : la musique suivante prend la main au moment exact du fondu, sans trou dans le son, sans trame de silence, caméra jamais coupée |
+| `vault.test.js` | Coffre-fort : textes et images rangés par catégorie, doublons refusés, faux fichiers, SVG et images minuscules refusés, métadonnées retirées, GIF gardé animé, mots interdits même déguisés, quotas des membres et pas des owners, verrous membre et owner, numéros jamais réutilisés, fichiers effacés avec l'objet, filtres et recherche, ajouts simultanés. Commande : texte sur plusieurs lignes, catégorie entre guillemets, réponse en MP, coffre d'un autre fermé aux membres, pièces jointes hors Discord refusées avec la raison. Panneau : session, en-tête obligatoire pour l'envoi, aucun nom de fichier exposé, chemin piégé, actions |
 | `router.test.js` | Préfixe, alias, inconnus et bannis ignorés, commandes owner, serveurs autorisés, sanction du spam, erreurs internes masquées |
 | `parsers.test.js` | Liens d'invitation, choix des comptes, dédoublonnage multi-comptes, liens TikTok piégés |
 | `dashboard.test.js` | Vrai serveur local : hôte étranger refusé, clé, cookie strict, API fermée sans session, anti-CSRF, origine étrangère, corps trop lourd, noms piégés |
@@ -816,7 +899,7 @@ npm test
 | `library.test.js` | Bibliothèque : formats, noms piégés (`..`, `CON.mp3`, `.exe`), chemins qui sortent du dossier, envoi trop lourd effacé, suppression limitée aux envois. Lecture depuis le panneau : vocal de l'owner, « jouer maintenant », fichier vidéo, position, pause, vraie raison d'un échec affichée (live hors ligne, introuvable). Vrai serveur : envoi d'un mp3, origine étrangère, en-tête manquant, mauvais type |
 | `snapchat.test.js` | Spotlight lus depuis une page de profil, vidéos hors CDN Snapchat refusées, légende générique masquée, catégorie Snap du mode TikTok |
 | `quran.test.js` | Mode Coran : demande lue (sourate, passage, récitateur, direct ; douâs et voix absentes refusées avec la raison), catalogue mp3quran (19 voix, dossiers bien formés, adresse du fichier, dossier ou numéro trafiqué refusé, minutage cohérent de Kursi et de la fin d'Al-Baqara, sourate absente jamais demandée), tirage et anti-redite, piste (durée sondée pour une sourate, coupe sans sonde pour un passage, fichier absent abandonné, sonde limitée au https), session (fichier absent, en erreur ou trop long sauté, dossiers effacés), filtre anti-magie et badge vérifié du direct KSA Qur'an TV, arrêt et annulation, vrai rendu ffmpeg : sourate en audio seul (fond, onde, barre), passage coupé au bon endroit, direct vertical |
-| `presence.test.js` | Emoji du statut : 🩸 par défaut, emoji normal accepté, emoji de serveur `<:nom:id>` (animé ou non) lu, texte ou code mal écrit refusé, même validation dans les réglages |
+| `presence.test.js` | Emoji du statut : `:emojiyabujin:` par défaut et retrouvé dans les serveurs du compte, 🩸 si introuvable ou sans Nitro, emoji normal accepté, emoji de serveur `<:nom:id>` (animé ou non) lu, texte ou code mal écrit refusé, même validation dans les réglages |
 | `relations.test.js` | Pseudos piégés (invisibles, inversions de sens, zalgo, caractères géants, noms trop longs) et graphe de relations : variantes d'un nom regroupées et rangées par date, aucun serveur à l'identifiant douteux, jamais relié à soi-même, ami au même pseudo non dupliqué, tag de clan posé sur le bon serveur |
 | `console.test.js` | Console d'owner : aucune ligne plus large que la fenêtre (60, 78, 120, 200 colonnes), bandeau en cadre fermé aux lignes de même largeur, bandeau d'une ligne en fenêtre étroite, aucun code couleur hors terminal, lien du dashboard intact, caractères de contrôle neutralisés |
 | `laque.test.js` | Thème laque : Markdown découpé en morceaux sûrs (mentions, gras, code, balises HTML laissées en texte), bonne mise en page pour chaque carte, mentions résolues dans les titres, HTML injecté réservé aux icônes, vraie carte fixe en PNG transparent et vraie notification animée (sauté si Edge et Chrome sont absents) |
@@ -902,7 +985,11 @@ src/
   presence.js           activité du compte : écoute en cours, texte tournant, statut perso
   profile.js            lecture et copie locale du profil Discord du bot
   db.js                 base SQLite (data/yabujin.db), schéma, import des anciens JSON
-  names.js              historique des pseudos (prevnames) et recherche de pseudo
+  backup.js             sauvegarde quotidienne vérifiée de la base, 7 jours gardés
+  images.js             images du bot : liste, envoi vérifié et nettoyé, anciennes versions
+  collect.js            collecte des pseudos : un coordinateur pour tous les comptes, événements, scans par lots
+  names.js              historique des pseudos (prevnames) avec source, file d'écriture et recherche
+  vault.js              coffre-fort : catégories, images vérifiées et nettoyées, filtres, verrous, quotas
   fold.js               forme simple d'un nom (accents, polices fantaisie, petites capitales)
   person.js             fiche : profil Discord public et données du bot réunis
   usage.js              compteur de commandes par personne
@@ -910,10 +997,13 @@ src/
   dashboard/
     server.js           serveur web local : clé, cookie, sécurité, fichiers, flux temps réel
     journal.js          journal des événements de la console et compteurs sur 7 jours
-    state.js            état lu en direct : comptes, lecture, accès, système
+    collect-api.js      lecture de la collecte : recherche, fiche, derniers relevés, statistiques
+    vault-api.js        lecture des coffres pour le panneau : liste, contenu filtré, images, envoi
+    accounts.js         comptes : token testé, ajout et retrait dans le .env, synchro du profil espacée
+    state.js            état lu en direct : comptes, lecture, accès, système, collecte
     actions.js          actions autorisées depuis le panneau, toutes vérifiées (lecture, pause, position…)
     library.js          bibliothèque : dossier Musique, envois de fichiers, chemins verrouillés
-    settings-schema.js  les 71 réglages du .env : catégories, libellés, bornes, validation
+    settings-schema.js  les 72 réglages du .env : catégories, libellés, bornes, validation
     settings.js         lecture et enregistrement des réglages, secrets masqués
     env-file.js         écriture sûre du .env : vérification, sauvegarde, écriture atomique
     previews.js         aperçus des thèmes de cartes et images des catégories
@@ -924,6 +1014,7 @@ src/
     playback.js         play, video, tiktok, quran, tiktoklive, skip, queue, vol, join, help
     admin.js            stop, wl, unwl, bl, unbl, clean, status
     names.js            prevnames, info (fiche et recherche), delnames
+    vault.js            coffre : ajoute, liste, cherche, voir, supprime, verrou, réponses en MP
   security/
     access.js           owners, whitelist, blacklist
     guard.js            anti-spam
@@ -948,7 +1039,6 @@ src/
     lyrics.js           paroles synchronisées LRCLIB : lecture LRC, choix de la version, cache
     cover-art.js        vraie pochette : image intégrée au mp3, pochette d'album Deezer
     stream-preview.js   miniature du Go Live : pochette, titre, thème
-    images.js           enregistrement des images jointes
     http.js             fetch protégé (chaque redirection vérifiée) et images sans réseau local
     centipede.js        le mille-pattes du README : anneaux, pattes, Draco, rafales
   ui/
@@ -961,6 +1051,7 @@ src/
     cards.js            dessin des cartes image (carte ou terminal)
     themes.js           les 11 thèmes de cards.js : couleurs, polices, décors
     rouge-card.js       thème rouge (secours du thème laque) et fiche info : panneaux rouge et noir, Clash Display et Satoshi
+    display-kerning.js  crénage à la main de Clash Display pour les titres
     laque/              thème laque : browser.js (Edge invisible piloté en local, sans réseau), page.html, page.css,
                         page.js (mises en page et pétales), engine.js (données, images, capture, WebP animé)
     rouge-icons.js      icônes vectorielles du thème rouge et leur choix par commande, libellé ou bandeau

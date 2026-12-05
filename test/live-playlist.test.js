@@ -79,7 +79,7 @@ describe("lives HLS servis en morceaux (Kick, Twitch)", { skip: !ffmpeg && "ffmp
 
   after(() => {
     site?.server.close();
-    if (folder) rmSync(folder, { recursive: true, force: true });
+    if (folder) rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
 
   it("lit une playlist HLS sans boucler sur sa relecture", async (t) => {

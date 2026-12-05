@@ -88,6 +88,7 @@ const COMMAND_GLYPHS = Object.freeze({
   skip: "next", s: "next", queue: "playlist", q: "playlist", vol: "volume", volume: "volume", join: "enter", stop: "stop", leave: "leave",
   note: "pencil", notes: "notebook", delnote: "trash", prevnames: "history", delnames: "eraser", info: "card", whois: "card", whowas: "search",
   wl: "shield", unwl: "shield", bl: "ban", unbl: "ban", clean: "sparkle", status: "pulse", help: "info", aide: "info",
+  coffre: "lock", cf: "lock", vault: "lock",
 });
 
 export function glyphForCommand(command) {

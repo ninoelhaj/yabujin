@@ -5,8 +5,8 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { ActionError } from "./actions.js";
 
-export const AUDIO_EXTENSIONS = new Set([".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".alac"]);
-export const VIDEO_EXTENSIONS = new Set([".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v"]);
+const AUDIO_EXTENSIONS = new Set([".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".alac"]);
+const VIDEO_EXTENSIONS = new Set([".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v"]);
 const MAX_FILES = 800;
 const MAX_DEPTH = 5;
 const MAX_NAME = 120;

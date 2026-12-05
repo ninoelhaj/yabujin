@@ -1,11 +1,11 @@
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-export function safeUrl(value) {
+function safeUrl(value) {
   return typeof value === "string" && /^https?:\/\/[^\s]+$/i.test(value) ? value : null;
 }
 
-export function safeSrc(value) {
-  return typeof value === "string" && (/^https:\/\/[^\s]+$/i.test(value) || /^\/(?:assets|api\/media|api\/preview\/theme)\/[\w.%-]+$/.test(value)) ? value : null;
+function safeSrc(value) {
+  return typeof value === "string" && (/^https:\/\/[^\s]+$/i.test(value) || /^\/(?:assets|api\/media|api\/preview\/theme)\/[\w.%-]+$/.test(value) || /^\/api\/images\/[a-z]{2,20}\/apercu\?v=\d+$/.test(value) || /^\/api\/vault\/file\/\d{15,21}\/\d{1,7}(?:\/mini)?\?v=\d+$/.test(value)) ? value : null;
 }
 
 function nodes(children) {

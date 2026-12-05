@@ -14,7 +14,7 @@ const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 
 export class ActionError extends Error {}
 
-export function userFacing(error) {
+function userFacing(error) {
   if (error instanceof ActionError || INTERNAL_ERRORS.has(error?.name)) return error;
   return new ActionError(String(error?.message ?? error).slice(0, 200));
 }
@@ -40,7 +40,7 @@ function newestFirst(first, second) {
   return left === right ? 0 : left > right ? -1 : 1;
 }
 
-export function sharedPrivateChannels(client, ownerIds) {
+function sharedPrivateChannels(client, ownerIds) {
   const owners = new Set(ownerIds);
   return [...(client.channels?.cache?.values?.() ?? [])]
     .filter((channel) => isPrivateCall(channel) && (owners.has(channel.recipient?.id) || [...(channel.recipients?.keys?.() ?? [])].some((id) => owners.has(id))))
@@ -80,7 +80,7 @@ function clock(seconds) {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-export function createActions({ fleet, access, guard, screen, maxVolume, restart = null, resolver = null, library = null, limits = null, ownerIds = [], allowedGuildIds = [], privateCalls = true }) {
+export function createActions({ fleet, access, guard, screen, maxVolume, restart = null, resolver = null, library = null, limits = null, ownerIds = [], allowedGuildIds = [], privateCalls = true, collect = null, images = null, accounts = null, vault = null }) {
   const log = (action, detail = "") => screen.event("shield", "dashboard", action, detail);
   const requester = { id: ownerIds[0] ?? "dashboard", name: "dashboard", username: "dashboard" };
 
@@ -247,6 +247,119 @@ export function createActions({ fleet, access, guard, screen, maxVolume, restart
       guard.reset(id);
       log("silence levé", id);
       return "Silence levé.";
+    },
+    async "collect.scan"() {
+      if (!collect?.collection) throw new ActionError("Collecte indisponible.");
+      const started = Date.now();
+      const written = await collect.collection.scanAll("manuel · dashboard");
+      const seconds = ((Date.now() - started) / 1000).toFixed(1).replace(".", ",");
+      log("scan de la collecte", `${written} profils écrits · ${seconds} s`);
+      return written ? `Scan fini en ${seconds} s : ${written} profil${written > 1 ? "s" : ""} mis à jour.` : `Scan fini en ${seconds} s : rien de neuf, tout était déjà relevé.`;
+    },
+    async "collect.backup"() {
+      if (!collect?.backups) throw new ActionError("Sauvegarde indisponible.");
+      const done = await collect.backups.run();
+      if (!done) throw new ActionError("Sauvegarde ratée, détail dans la console.");
+      log("sauvegarde de la base", done.file);
+      return `Sauvegarde faite : ${done.file}.`;
+    },
+    "collect.forget"(payload) {
+      if (!collect?.names) throw new ActionError("Collecte indisponible.");
+      const id = userId(payload);
+      const removed = collect.names.clear(id);
+      if (!removed) throw new ActionError("Aucun nom relevé pour cet ID.");
+      log("noms oubliés", `${id} · ${removed}`);
+      return `${removed} nom${removed > 1 ? "s" : ""} oublié${removed > 1 ? "s" : ""}.`;
+    },
+    async "images.restore"(payload) {
+      if (!images) throw new ActionError("Gestion des images indisponible.");
+      try {
+        const restored = await images.restore(String(payload?.id ?? ""));
+        log("image remise", restored.label);
+        return `${restored.label} : version précédente remise.`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    async "accounts.check"(payload) {
+      if (!accounts) throw new ActionError("Gestion des comptes indisponible.");
+      const user = await accounts.check(payload?.token);
+      return `Token valide : ${user.name ?? user.username ?? user.id}${user.username ? ` (@${user.username})` : ""}${user.nitro ? " · Nitro" : ""}.`;
+    },
+    async "accounts.add"(payload) {
+      if (!accounts) throw new ActionError("Gestion des comptes indisponible.");
+      const { worker, user } = await accounts.add(payload?.token);
+      return `${user.name ?? user.username ?? "Compte"} branché en ${worker.label} et ajouté au .env.`;
+    },
+    async "accounts.remove"(payload) {
+      if (!accounts) throw new ActionError("Gestion des comptes indisponible.");
+      const label = await accounts.remove(payload?.account);
+      return `${label} déconnecté et retiré du .env.`;
+    },
+    async "accounts.sync"(payload) {
+      if (!accounts) throw new ActionError("Gestion des comptes indisponible.");
+      const { targets, minutes } = await accounts.sync({ from: payload?.from, to: payload?.to ?? "all", fields: payload?.fields });
+      return targets > 1 ? `Synchro lancée sur ${targets} comptes, un toutes les 45 s à 1 min (environ ${minutes} min).` : "Synchro lancée sur 1 compte.";
+    },
+    "accounts.syncStop"() {
+      if (!accounts) throw new ActionError("Gestion des comptes indisponible.");
+      accounts.stopSync();
+      return "Synchro arrêtée après le compte en cours.";
+    },
+    async "vault.addText"(payload) {
+      if (!vault) throw new ActionError("Coffre coupé.");
+      const ownerId = vault.holder();
+      if (!ownerId) throw new ActionError("Aucun owner pour ce coffre : renseigne OWNER_IDS.");
+      try {
+        const result = await vault.store.add(ownerId, { category: payload?.category, text: payload?.text }, { isOwner: true });
+        log("coffre · texte rangé", result.category);
+        return `Texte rangé dans « ${result.category} » (n°${result.added[0].number}).`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    async "vault.remove"(payload) {
+      if (!vault) throw new ActionError("Coffre coupé.");
+      const ownerId = userId({ id: payload?.owner });
+      try {
+        const removed = await vault.store.remove(ownerId, Number(payload?.number), { isOwner: true });
+        log("coffre · supprimé", `n°${removed.number} · ${removed.category}`);
+        return `n°${removed.number} supprimé.`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    "vault.lock"(payload) {
+      if (!vault) throw new ActionError("Coffre coupé.");
+      const ownerId = userId({ id: payload?.owner });
+      try {
+        const done = vault.store.lock(ownerId, String(payload?.category ?? ""), { isOwner: true, asOwner: ownerId !== vault.holder() || Boolean(payload?.asOwner) });
+        log("coffre · verrou", done.label);
+        return `« ${done.label} » verrouillée${done.locked === 2 ? " par un owner" : ""}.`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    "vault.unlock"(payload) {
+      if (!vault) throw new ActionError("Coffre coupé.");
+      const ownerId = userId({ id: payload?.owner });
+      try {
+        const done = vault.store.unlock(ownerId, String(payload?.category ?? ""), { isOwner: true });
+        log("coffre · déverrou", done.label);
+        return `« ${done.label} » déverrouillée.`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    "vault.dropCategory"(payload) {
+      if (!vault) throw new ActionError("Coffre coupé.");
+      const ownerId = userId({ id: payload?.owner });
+      try {
+        const label = vault.store.dropEmptyCategory(ownerId, String(payload?.category ?? ""));
+        return `Catégorie « ${label} » retirée.`;
+      } catch (error) {
+        throw userFacing(error);
+      }
     },
     "system.restart"() {
       if (!restart) throw new ActionError("Relance impossible d'ici : lance le bot avec Yabujin.bat.");

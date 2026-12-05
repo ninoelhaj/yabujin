@@ -57,7 +57,7 @@ describe("dashboard HTTP", () => {
 
   after(async () => {
     await panel?.stop();
-    rmSync(folder, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
 
   it("refuse un autre nom d'hôte (rebinding DNS)", async () => {

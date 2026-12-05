@@ -1,6 +1,6 @@
 import { plainFrom } from "./draw.js";
 
-export const NFO_WIDTH = 34;
+const NFO_WIDTH = 34;
 const LIMIT = 1990;
 const ESC = "\u001b[";
 const COLOR = Object.freeze({ dim: "30", red: "31", yellow: "33", blue: "34", cyan: "36", white: "37", title: "1;37" });

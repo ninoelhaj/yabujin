@@ -85,7 +85,7 @@ function cached(ttl, read) {
   };
 }
 
-export function createStateReader({ config, fleet, access, guard, names, versions, started, databaseFile }) {
+export function createStateReader({ config, fleet, access, guard, names, backups = null, collection = null, versions, started, databaseFile }) {
   const people = new Map();
   let lagPeak = 0;
   let lagExpected = Date.now() + LAG_PROBE_MS;
@@ -207,6 +207,14 @@ export function createStateReader({ config, fleet, access, guard, names, version
     ];
   }
 
+  function collectState() {
+    try {
+      return { ...names.health(), backup: backups?.status?.() ?? null, ...(collection?.status?.() ?? { accounts: [], coverage: null }) };
+    } catch {
+      return null;
+    }
+  }
+
   return {
     snapshot() {
       const memory = process.memoryUsage();
@@ -216,6 +224,7 @@ export function createStateReader({ config, fleet, access, guard, names, version
         accounts: fleet.workers.map(account),
         access: accessState(),
         totals: totals(),
+        collect: collectState(),
         system: {
           node: process.version,
           platform: version() || `${type()} ${release()}`,

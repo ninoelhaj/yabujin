@@ -10,7 +10,10 @@ import { Resolver } from "./media/resolver.js";
 import { TikTokCatalog } from "./media/tiktok-feed.js";
 import { chooseEncoder } from "./media/encoders.js";
 import { sweepVisuals } from "./media/visual.js";
+import { createAccounts } from "./dashboard/accounts.js";
 import { createActions } from "./dashboard/actions.js";
+import { createCollectApi } from "./dashboard/collect-api.js";
+import { createVaultApi } from "./dashboard/vault-api.js";
 import { Journal } from "./dashboard/journal.js";
 import { createPreviews } from "./dashboard/previews.js";
 import { createLibrary } from "./dashboard/library.js";
@@ -18,6 +21,12 @@ import { createDashboard } from "./dashboard/server.js";
 import { createSettings } from "./dashboard/settings.js";
 import { FIELDS } from "./dashboard/settings-schema.js";
 import { createStateReader } from "./dashboard/state.js";
+import { DailyBackup } from "./backup.js";
+import { ImageStore } from "./images.js";
+import { forgetQuranImages } from "./media/quran-scene.js";
+import { forgetLogos } from "./ui/draw.js";
+import { forgetRougeImages } from "./ui/rouge-card.js";
+import { createCollection } from "./collect.js";
 import { openDatabase } from "./db.js";
 import { Fleet } from "./fleet.js";
 import { Joiner } from "./joiner.js";
@@ -26,11 +35,13 @@ import { NameBook } from "./names.js";
 import { UsageBook } from "./usage.js";
 import { BotProfile } from "./profile.js";
 import { createRouter } from "./router.js";
+import { vaultCommands } from "./commands/vault.js";
+import { Vault } from "./vault.js";
 import { AccessControl } from "./security/access.js";
 import { SpamGuard } from "./security/guard.js";
 import { warmAnimations } from "./ui/animate.js";
 import { PROFILE_THEMES, STILL_THEMES } from "./ui/cards.js";
-import { closeLaque, laqueAvailable, warmLaque } from "./ui/laque/engine.js";
+import { closeLaque, laqueAvailable, reloadLaque, warmLaque } from "./ui/laque/engine.js";
 import { loadPage, pageReady } from "./ui/page-card.js";
 import { OwnerConsole } from "./ui/console.js";
 import { createWorker } from "./worker.js";
@@ -130,9 +141,15 @@ const { db, migrated } = database;
 journal.attach(db);
 const access = new AccessControl({ ownerIds: config.ownerIds, db });
 await access.load();
-const names = new NameBook({ db });
+const names = new NameBook({ db, pendingFile: path.join(config.dataDir, "prevnames-attente.json") });
 const usage = new UsageBook({ db });
+const backups = new DailyBackup({ db, dir: path.join(config.dataDir, "sauvegardes", "quotidiennes"), onError: (error) => rescue("sauvegarde", error) });
+const collection = createCollection({ names, onError: (error) => rescue("collecte", error) });
 screen.step("données", "ok", `SQLite · ${access.whitelistEntries().length} wl · ${access.blacklistEntries().length} bl · ${names.peopleCount} profils`);
+const leftover = names.health();
+if (leftover.restored > 0) {
+  screen.info(`prevnames : ${leftover.restored} relevés en attente repris depuis le dernier arrêt${leftover.pending ? ` (${leftover.pending} encore en attente)` : ""}`);
+}
 if (migrated.folded > 0) {
   screen.info(`recherche de pseudos : ${migrated.folded} noms préparés (une seule fois)`);
 }
@@ -151,8 +168,9 @@ const PROFILE_WAIT_MS = 5_000;
 const LOGIN_GAP_MS = 2_500;
 const guard = new SpamGuard(config.spam);
 const tiktok = new TikTokCatalog({ db, sources: config.tiktok.sources, maxSeconds: config.tiktok.maxSeconds, newsSeconds: config.tiktok.newsSeconds, perProfile: config.tiktok.perProfile });
-const shared = { config, resolver, tiktok, access, guard, names, usage, screen, fleet, report: (kind, error) => rescue(kind, error) };
-const route = createRouter(shared, [...playbackCommands, ...nameCommands, ...adminCommands]);
+const vault = config.vault.enabled ? new Vault({ db, dir: config.vault.dir, maxItems: config.vault.maxItems, maxMegabytes: config.vault.maxMegabytes, bannedWords: config.vault.bannedWords }) : null;
+const shared = { config, resolver, tiktok, access, guard, names, usage, vault, screen, fleet, report: (kind, error) => rescue(kind, error) };
+const route = createRouter(shared, [...playbackCommands, ...nameCommands, ...adminCommands, ...vaultCommands]);
 
 if (config.replyStyle === "image" && config.replyTheme === "laque") {
   const warming = Date.now();
@@ -173,25 +191,6 @@ if (config.replyStyle === "image" && !STILL_THEMES.has(config.replyTheme) && con
     .catch((error) => rescue("animation", error));
 }
 
-function knownProfiles(client) {
-  const pairs = [];
-  const covered = new Set();
-  for (const guild of client.guilds.cache.values()) {
-    for (const member of guild.members.cache.values()) {
-      if (member.user) {
-        pairs.push([member.user, member]);
-        covered.add(member.user.id);
-      }
-    }
-  }
-  for (const user of client.users.cache.values()) {
-    if (!covered.has(user.id)) {
-      pairs.push([user, null]);
-    }
-  }
-  return pairs;
-}
-
 function refreshProfile() {
   const primary = fleet.primary?.client;
   if (!primary?.user) {
@@ -209,35 +208,19 @@ function wire(worker) {
     screen.event("error", "discord", `session invalidée · compte ${worker.index + 1}`, "redémarrage propre dans 2 s", "error");
     setTimeout(() => void shutdown(EXIT_RETRY), 2_000);
   });
+  collection.attach(client, worker.label);
   client.on("messageCreate", (message) => {
     if (!fleet.claim(message.id)) {
       return;
     }
-    if (message.author && !message.webhookId) {
-      names.record(message.author, message.member ?? null);
-    }
     const target = fleet.pick(message) ?? worker;
     route(message, target).catch((error) => rescue("commande", error));
   });
-  client.on("userUpdate", (before, after) => {
-    if (before && !before.partial) {
-      names.record(before);
-    }
-    names.record(after);
+  client.on("userUpdate", (_before, after) => {
     if (worker.index === 0 && after?.id === client.user?.id && PROFILE_THEMES.has(config.replyTheme)) {
       void refreshProfile();
     }
   });
-  client.on("guildMemberUpdate", (before, after) => {
-    if (before?.user && !before.partial) {
-      names.record(before.user, before);
-    }
-    if (after?.user) {
-      names.record(after.user, after);
-    }
-  });
-  client.on("guildMemberAdd", (member) => member?.user && names.record(member.user, member));
-  client.on("voiceStateUpdate", (_before, after) => after?.member?.user && names.record(after.member.user, after.member));
 }
 
 function waitReady(client) {
@@ -276,6 +259,12 @@ async function shutdown(code = 0) {
       new Promise((resolve) => setTimeout(resolve, SHUTDOWN_WAIT_MS)),
     ]);
     stateReader?.stop();
+    collection.stop();
+    backups.stop();
+    const unsaved = names.close();
+    if (unsaved > 0) {
+      screen.info(`prevnames : ${unsaved} relevés gardés dans data/prevnames-attente.json, repris au prochain lancement`);
+    }
     journal.detach();
     db.close();
   } catch (error) {
@@ -292,25 +281,46 @@ process.on("SIGHUP", () => shutdown());
 if (config.tokens.length > 1) {
   screen.step("comptes", "ok", `${config.tokens.length} comptes synchronisés`);
 }
-for (const [index, token] of config.tokens.entries()) {
+const workerTokens = new Map();
+
+async function connectAccount(index, token) {
   const worker = createWorker({ index, token, shared, encoder: videoEncoder, profile: botProfile, rescue });
   fleet.add(worker);
   wire(worker);
+  workerTokens.set(worker, token);
+  try {
+    await worker.login();
+    await waitReady(worker.client);
+  } catch (error) {
+    await disconnectAccount(worker).catch((stopError) => rescue("connexion", stopError));
+    throw error;
+  }
+  access.addOwner(worker.client.user.id);
+  const groups = worker.client.channels.cache.filter((channel) => channel.type === "GROUP_DM").size;
+  screen.step(config.tokens.length > 1 || index > 0 ? `compte ${index + 1}` : "connexion", "ok", `${worker.client.user.tag} · ${worker.client.guilds.cache.size} serveurs · ${groups} groupes`);
+  const status = await worker.startPresence();
+  if (status?.changed) {
+    screen.step("statut", "ok", `${worker.client.user.username} : ${status.saved ?? "inconnu"} → ${config.presence.status} (sinon la présence reste cachée)`);
+  } else if (status?.failed) {
+    screen.step("statut", "warn", `${worker.client.user.username} : statut non modifié, la présence peut rester cachée`);
+  }
+  return worker;
+}
+
+async function disconnectAccount(worker) {
+  const position = fleet.workers.indexOf(worker);
+  if (position >= 0) fleet.workers.splice(position, 1);
+  collection.detach(worker.client);
+  workerTokens.delete(worker);
+  await worker.stop();
+}
+
+for (const [index, token] of config.tokens.entries()) {
   try {
     if (index > 0) {
       await new Promise((resolve) => setTimeout(resolve, LOGIN_GAP_MS));
     }
-    await worker.login();
-    await waitReady(worker.client);
-    access.addOwner(worker.client.user.id);
-    const groups = worker.client.channels.cache.filter((channel) => channel.type === "GROUP_DM").size;
-    screen.step(config.tokens.length > 1 ? `compte ${index + 1}` : "connexion", "ok", `${worker.client.user.tag} · ${worker.client.guilds.cache.size} serveurs · ${groups} groupes`);
-    const status = await worker.startPresence();
-    if (status?.changed) {
-      screen.step("statut", "ok", `${worker.client.user.username} : ${status.saved ?? "inconnu"} → ${config.presence.status} (sinon la présence reste cachée)`);
-    } else if (status?.failed) {
-      screen.step("statut", "warn", `${worker.client.user.username} : statut non modifié, la présence peut rester cachée`);
-    }
+    await connectAccount(index, token);
   } catch (error) {
     const invalid = error?.code === "TOKEN_INVALID" || /invalid token|401|unauthorized/i.test(String(error?.message));
     const label = config.tokens.length > 1 ? `compte ${index + 1}` : "connexion";
@@ -319,8 +329,6 @@ for (const [index, token] of config.tokens.entries()) {
       process.exit(invalid ? EXIT_SETUP : EXIT_RETRY);
     }
     screen.step(label, "warn", invalid ? "token refusé par Discord : vérifie EXTRA_TOKENS" : `connexion impossible : ${error.message}`);
-    fleet.workers.splice(fleet.workers.indexOf(worker), 1);
-    void worker.stop().catch((stopError) => rescue("connexion", stopError));
   }
 }
 
@@ -332,13 +340,13 @@ if (PROFILE_THEMES.has(config.replyTheme)) {
 }
 let recorded = 0;
 try {
-  for (const worker of fleet.workers) {
-    recorded += names.recordMany(knownProfiles(worker.client));
-  }
+  recorded = await collection.scanAll("démarrage");
 } catch (error) {
   rescue("prevnames", error);
 }
-screen.step("prevnames", "ok", `${recorded} profils relevés · ${names.peopleCount} suivis`);
+const collected = names.health();
+screen.step("prevnames", collected.pending ? "warn" : "ok", `${recorded} profils relevés · ${names.peopleCount} suivis${collected.pending ? ` · ${collected.pending} en attente d'écriture` : ""} · scan toutes les 2 h et à chaque reconnexion`);
+backups.start();
 if (config.presence.enabled) {
   screen.step("présence", "ok", config.presence.appId ? "écoute en cours avec pochette et bouton" : "écoute en cours (PRESENCE_APP_ID pour les pochettes)");
 }
@@ -347,7 +355,7 @@ screen.step("prêt", "ok", `préfixe « ${config.commandPrefix.trim()} » · ${(
 const launchedByWindow = process.env.YABUJIN_FENETRE === "1";
 if (config.dashboard.enabled) {
   stateReader = createStateReader({
-    config, fleet, access, guard, names, started,
+    config, fleet, access, guard, names, backups, collection, started,
     databaseFile: config.databaseFile,
     versions: { ffmpeg: ffmpegLabel, extractor: hasYtDlp ? resolver.backend : null, encoder: videoEncoder.label, hardware: Boolean(videoEncoder.hardware) },
   });
@@ -355,6 +363,44 @@ if (config.dashboard.enabled) {
     roots: [{ id: "musique", label: "Dossier Musique", dir: config.dashboard.musicDir }],
     uploadDir: config.dashboard.uploadDir,
   });
+  const previews = createPreviews({
+    assetsDir: path.join(ROOT, "assets"),
+    context: () => {
+      const primary = fleet.primary;
+      return primary ? { ...primary.cardContext, selfId: () => primary.client.user?.id ?? null } : null;
+    },
+  });
+  const images = new ImageStore({
+    root: ROOT,
+    oldDir: path.join(config.dataDir, "images-anciennes"),
+    onChange: async (slot) => {
+      forgetRougeImages();
+      forgetLogos();
+      forgetQuranImages();
+      reloadLaque();
+      previews.forget();
+      await dashboard?.reloadAssets();
+      screen.event("shield", "dashboard", "image remplacée", slot.label);
+    },
+  });
+  const envFile = path.join(ROOT, ".env");
+  const envBackups = path.join(config.dataDir, "env-backups");
+  const accounts = createAccounts({
+    fleet,
+    envFile,
+    backupDir: envBackups,
+    userAgent: () => fleet.primary?.client?.options?.http?.headers?.["User-Agent"] ?? null,
+    log: (action, detail) => screen.event("shield", "dashboard", action, detail),
+    connect: async (token) => {
+      const index = Math.max(-1, ...fleet.workers.map((worker) => worker.index)) + 1;
+      const worker = await connectAccount(index, token);
+      void collection.scanClient(worker.client, `nouveau compte · ${worker.label}`);
+      return worker;
+    },
+    disconnect: disconnectAccount,
+  });
+  for (const [worker, token] of workerTokens) accounts.register(worker, token);
+  const vaultApi = vault ? createVaultApi({ vault, fleet, names, holder: () => config.ownerIds[0] ?? fleet.primary?.client?.user?.id ?? null }) : null;
   const panel = createDashboard({
     library,
     port: config.dashboard.port,
@@ -366,19 +412,21 @@ if (config.dashboard.enabled) {
       fleet, access, guard, screen, maxVolume: config.limits.maxVolume,
       resolver, library, limits: config.limits, ownerIds: config.ownerIds, allowedGuildIds: config.allowedGuildIds, privateCalls: config.allowPrivateCalls,
       restart: launchedByWindow ? () => setTimeout(() => void shutdown(EXIT_RESTART), 400) : null,
+      collect: { names, collection, backups },
+      images,
+      accounts,
+      vault: vaultApi,
     }),
+    collect: createCollectApi({ names, fleet }),
+    images,
+    accounts,
+    vault: vaultApi,
     settings: createSettings({
-      envFile: path.join(ROOT, ".env"),
-      backupDir: path.join(config.dataDir, "env-backups"),
+      envFile,
+      backupDir: envBackups,
       startupEnv: Object.fromEntries(FIELDS.map((field) => [field.key, Object.hasOwn(LAUNCH_VALUES, field.key) ? LAUNCH_VALUES[field.key] : process.env[field.key]])),
     }),
-    previews: createPreviews({
-      assetsDir: path.join(ROOT, "assets"),
-      context: () => {
-        const primary = fleet.primary;
-        return primary ? { ...primary.cardContext, selfId: () => primary.client.user?.id ?? null } : null;
-      },
-    }),
+    previews,
     canRestart: launchedByWindow,
     onError: (error) => rescue("dashboard", error),
   });

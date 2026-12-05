@@ -31,7 +31,7 @@ const THEME = Object.freeze({
   colors: { mention: "#ff6a80", code: CRIMSON_LIGHT, text: "#e9dfe1", muted: "#9aa0aa", title: "#f6ecee" },
   fonts: { mono: FONTS.code, body: FONTS.serif, strong: FONTS.serifBold },
 });
-const TITLE_SLUGS = new Map([["lecture", "lecture"], ["file", "file"], ["commandes", "commandes"], ["notes", "notes"], ["note", "note"], ["carnet", "carnet"], ["etat", "etat"], ["prevnames", "prevnames"], ["whitelist", "whitelist"], ["blacklist", "blacklist"]]);
+const TITLE_SLUGS = new Map([["lecture", "lecture"], ["file", "file"], ["commandes", "commandes"], ["etat", "etat"], ["prevnames", "prevnames"], ["whitelist", "whitelist"], ["blacklist", "blacklist"]]);
 
 let pageAssets = null;
 let headerCache = null;

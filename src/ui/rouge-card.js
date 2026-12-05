@@ -78,7 +78,7 @@ const MESHES = Object.freeze({
 
 const TOAST_WORDS = Object.freeze({
   ok: "Fait", error: "Erreur", warn: "Attention", queue: "Ajouté", volume: "Volume", skip: "Suivant", stop: "Arrêt", leave: "Départ", join: "Arrivée",
-  lock: "Silence", ban: "Banni", shield: "Accès", time: "Délai", broom: "Ménage", note: "Carnet", music: "Musique", video: "Vidéo",
+  lock: "Silence", ban: "Banni", shield: "Accès", time: "Délai", broom: "Ménage", note: "Noms", music: "Musique", video: "Vidéo",
 });
 const TOAST_LABELS = new Map(Object.entries(ICON).map(([key, icon]) => [icon, TOAST_WORDS[key] ?? "Info"]));
 const TOAST_KEYS = new Map(Object.entries(ICON).map(([key, icon]) => [icon, key]));
@@ -93,6 +93,10 @@ const THORNS_FADE = Object.freeze({ from: 0.6, floor: 0.1 });
 
 let grainTile = null;
 const thornCutouts = new Map();
+
+export function forgetRougeImages() {
+  thornCutouts.clear();
+}
 let fontsLoaded = null;
 const FONT_METRICS = new Map();
 
@@ -1554,7 +1558,7 @@ function entryLabel(card, rows) {
     return "Membres";
   }
   const kicker = label(card.kicker);
-  return { Notes: "Note", Prevnames: "Nom" }[kicker] ?? (kicker || "Entrées");
+  return { Prevnames: "Nom" }[kicker] ?? (kicker || "Entrées");
 }
 
 function escapeName(value) {

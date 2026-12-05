@@ -228,7 +228,7 @@ function entryHeading(card, rows) {
     return "Membres";
   }
   const kicker = label(card.kicker);
-  return { Notes: "Notes", Prevnames: "Noms" }[kicker] ?? (kicker || "Entrées");
+  return { Prevnames: "Noms" }[kicker] ?? (kicker || "Entrées");
 }
 
 async function genericModel(card, context) {
@@ -465,6 +465,10 @@ export function warmLaque({ animated = true } = {}) {
       await petalFrames();
     }
   });
+}
+
+export function reloadLaque() {
+  loaded = false;
 }
 
 export function closeLaque() {

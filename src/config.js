@@ -80,6 +80,13 @@ export const config = Object.freeze({
     uploadDir: path.join(ROOT, "data", "envois"),
   }),
   legacyAccessFile: path.join(ROOT, "data", "access.json"),
+  vault: Object.freeze({
+    enabled: flag(env.VAULT, true),
+    dir: path.join(ROOT, "data", "coffre"),
+    maxItems: boundedInteger(env.VAULT_MAX_ITEMS, 500, 100_000),
+    maxMegabytes: boundedInteger(env.VAULT_MAX_MB, 200, 100_000),
+    bannedWords: list(env.VAULT_BANNED_WORDS),
+  }),
 
   discretion: Object.freeze({
     deleteCommands: flag(env.DELETE_COMMANDS, true),

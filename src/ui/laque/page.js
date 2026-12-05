@@ -197,14 +197,6 @@ const GRAPH_KEYS = [
   ["account", "accounts", "compte lié", "comptes liés"],
 ];
 
-function seeded(seedValue) {
-  let state = seedValue >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
-
 function loadPicture(src) {
   const clean = safeImage(src);
   if (!clean) return Promise.resolve(null);
@@ -213,103 +205,173 @@ function loadPicture(src) {
   return picture.decode().then(() => picture).catch(() => null);
 }
 
-const NODE_STYLE = {
-  self: { radius: 30, color: "#ff2a36", glow: "rgba(255, 31, 44, 0.85)", text: "#fbf3ea" },
-  name: { radius: 4.5, color: "#fbf3ea", glow: "rgba(255, 255, 255, 0.9)", text: "#fbf3ea" },
-  server: { radius: 14, color: "#e2b866", glow: "rgba(226, 184, 102, 0.85)", text: "#fbe6b4" },
-  friend: { radius: 11, color: "#7fd1ff", glow: "rgba(127, 209, 255, 0.85)", text: "#cfeeff" },
-  twin: { radius: 5.5, color: "#ff5a66", glow: "rgba(255, 90, 102, 0.9)", text: "#ff9aa3" },
-  account: { radius: 5, color: "#b9a6ff", glow: "rgba(185, 166, 255, 0.85)", text: "#ddd3ff" },
-  clan: { radius: 12, color: "#e2b866", glow: "rgba(226, 184, 102, 0.85)", text: "#fbe6b4" },
+const INK = {
+  gold: "#e2b866",
+  goldLight: "#fbe6b4",
+  goldDeep: "#8f5d22",
+  cream: "#fbf3ea",
+  red: "#e10613",
+  hot: "#ff2a36",
+  lacquer: "#120404",
+  muted: "#b3a196",
 };
+
+const NODE_STYLE = {
+  self: { radius: 40, text: INK.cream },
+  name: { radius: 7, text: INK.cream },
+  server: { radius: 18, text: INK.goldLight },
+  friend: { radius: 16, text: INK.cream },
+  twin: { radius: 11, text: "#ff6670" },
+  account: { radius: 10, text: INK.cream },
+  clan: { radius: 15, text: INK.goldLight },
+};
+
+const SHOWN = { name: 6, server: 6, twin: 4, friend: 4, account: 2, clan: 1 };
+const COUNT_KEYS = { name: "names", server: "servers", twin: "twins", friend: "friends", account: "accounts" };
+const MORE_WORDS = { name: ["autre nom", "autres noms"], server: ["autre serveur", "autres serveurs"], twin: ["autre", "autres"], friend: ["autre ami", "autres amis"] };
+const LABEL_FONT = "700 14.5px Satoshi, 'Segoe UI', sans-serif";
+const SUB_FONT = "600 10px Satoshi, 'Segoe UI', sans-serif";
+const LABEL_MAX = 132;
+const RIGHT_COLUMN = 7;
 
 function legendOf(graph) {
   const counts = graph?.counts ?? {};
   return GRAPH_KEYS.filter(([, key]) => (counts[key] ?? 0) > 0).map(([kind, key, one, many]) => ({ kind, text: `${counts[key]} ${counts[key] > 1 ? many : one}` }));
 }
 
-function labelWidth(node) {
-  if (node.kind === "self") return 0;
-  const text = Math.min(150, Math.max([...String(node.label ?? "")].length * 7.2, [...String(node.sub ?? "")].length * 5.8));
-  return text + (NODE_STYLE[node.kind]?.radius ?? 5) + 16;
+function subOf(node) {
+  return node.kind === "twin" ? null : node.sub ?? null;
 }
 
-function layoutGraph(graph, width, height) {
-  const random = seeded(7331);
-  const centre = { x: width * 0.5, y: height * 0.52 };
-  const rx = width * 0.3;
-  const ry = height * 0.36;
+function visibleGraph(graph) {
+  const used = {};
+  const keep = (node) => {
+    const limit = SHOWN[node.kind];
+    if (limit === undefined) return true;
+    used[node.kind] = (used[node.kind] ?? 0) + 1;
+    return used[node.kind] <= limit;
+  };
+  const firstPass = graph.nodes.filter((node) => node.kind !== "twin" && keep(node));
+  const shown = new Set(firstPass.map((node) => node.id));
+  const owners = new Map(graph.links.filter((link) => link.kind === "same-name").map((link) => [link.target, link.source]));
+  const twins = graph.nodes.filter((node) => node.kind === "twin" && shown.has(owners.get(node.id)) && keep(node));
+  const nodes = [...firstPass, ...twins];
+  const ids = new Set(nodes.map((node) => node.id));
+  return { nodes, links: graph.links.filter((link) => ids.has(link.source) && ids.has(link.target)), counts: graph.counts ?? {}, owners };
+}
+
+function hiddenOf(graph, kind, shownCount) {
+  const total = graph.counts[COUNT_KEYS[kind]] ?? shownCount;
+  return Math.max(0, total - shownCount);
+}
+
+function measureNode(ctx, node) {
+  ctx.letterSpacing = "0px";
+  ctx.font = LABEL_FONT;
+  const label = ctx.measureText(String(node.label ?? "")).width;
+  const sub = subOf(node);
+  let subWidth = 0;
+  if (sub) {
+    ctx.font = SUB_FONT;
+    ctx.letterSpacing = "1.4px";
+    subWidth = ctx.measureText(String(sub).toLocaleUpperCase("fr-FR")).width;
+    ctx.letterSpacing = "0px";
+  }
+  return Math.min(LABEL_MAX, Math.ceil(Math.max(label, subWidth)));
+}
+
+function spread(count, from, to, step) {
+  const gap = count > 1 ? Math.min(step, (to - from) / (count - 1)) : 0;
+  const start = (from + to) / 2 - (gap * (count - 1)) / 2;
+  return Array.from({ length: count }, (_, index) => start + index * gap);
+}
+
+function layoutGraph(ctx, graph, width, height) {
   const placed = new Map();
-  placed.set("self", { ...centre, angle: 0 });
+  const more = [];
   const group = (kind) => graph.nodes.filter((node) => node.kind === kind);
-  const ring = (list, from, to, scale) => list.forEach((node, index) => {
-    const angle = list.length === 1 ? (from + to) / 2 : from + (index / (list.length - 1)) * (to - from);
-    const wobble = 1 + (random() - 0.5) * 0.1;
-    placed.set(node.id, { x: centre.x + Math.cos(angle) * rx * scale * wobble, y: centre.y + Math.sin(angle) * ry * scale * wobble, angle });
-  });
-  ring(group("name"), Math.PI * 1.32, Math.PI * 0.68, 0.8);
-  ring(group("server"), Math.PI * -0.34, Math.PI * 0.34, 0.8);
-  ring(group("friend"), Math.PI * 0.62, Math.PI * 0.38, 0.95);
-  ring([...group("account"), ...group("clan")], Math.PI * 1.4, Math.PI * 1.6, 0.92);
-  const owners = new Map();
-  for (const link of graph.links) {
-    if (link.kind === "same-name" && !owners.has(link.target)) owners.set(link.target, link.source);
-  }
-  const perName = new Map();
-  for (const [twin, owner] of owners) perName.set(owner, [...(perName.get(owner) ?? []), twin]);
-  for (const [owner, twins] of perName) {
-    const base = placed.get(owner);
-    if (!base) continue;
-    twins.forEach((twin, index) => {
-      const angle = base.angle + (index - (twins.length - 1) / 2) * 0.26;
-      placed.set(twin, { x: centre.x + Math.cos(angle) * rx * 1.42, y: centre.y + Math.sin(angle) * ry * 1.3, angle });
+  const names = group("name");
+  const servers = group("server");
+  const order = new Map(names.map((node, index) => [node.id, index]));
+  const twins = group("twin").sort((left, right) => (order.get(graph.owners.get(left.id)) ?? 0) - (order.get(graph.owners.get(right.id)) ?? 0));
+  const right = [...servers, ...group("clan"), ...group("account")].slice(0, RIGHT_COLUMN);
+  const upper = twins;
+  const lower = group("friend");
+  const upperBand = upper.length ? 78 : null;
+  const lowerBand = lower.length ? height - 38 : null;
+  const columnTop = upperBand ? upperBand + 58 : 76;
+  const columnBottom = lowerBand ? lowerBand - 64 : height - 34;
+  const centre = { x: width / 2, y: (columnTop + columnBottom) / 2 };
+  placed.set("self", { ...centre, side: 1, room: 0 });
+
+  const columnX = (list, side) => {
+    const radius = Math.max(...list.map((node) => NODE_STYLE[node.kind].radius));
+    const edge = Math.max(...list.map((node) => measureNode(ctx, node))) + radius + 24;
+    return side < 0 ? Math.min(centre.x - 160, Math.max(edge, 70)) : Math.max(centre.x + 160, Math.min(width - edge, width - 70));
+  };
+
+  const column = (list, side, from, to) => {
+    if (!list.length) return;
+    const radius = Math.max(...list.map((node) => NODE_STYLE[node.kind].radius));
+    const baseX = columnX(list, side);
+    const rows = spread(list.length, from, to, 60);
+    const half = Math.max(1, centre.y - from, to - centre.y);
+    list.forEach((node, index) => {
+      const lean = Math.min(1, ((rows[index] - centre.y) / half) ** 2);
+      const x = baseX - side * 30 * lean;
+      placed.set(node.id, { x, y: rows[index], side, room: side < 0 ? x - radius - 18 : width - x - radius - 18 });
     });
-  }
-  const nodes = graph.nodes.filter((node) => placed.has(node.id));
-  const sideOf = (node) => (placed.get(node.id).x >= centre.x ? 1 : -1);
-  const boxOf = (node) => {
-    const point = placed.get(node.id);
-    const reach = labelWidth(node);
-    const radius = NODE_STYLE[node.kind]?.radius ?? 5;
-    if (node.kind === "self") return { left: point.x - 36, right: point.x + 36, top: point.y - 36, bottom: point.y + 36 };
-    return sideOf(node) > 0
-      ? { left: point.x - radius, right: point.x + reach, top: point.y - 16, bottom: point.y + 16 }
-      : { left: point.x - reach, right: point.x + radius, top: point.y - 16, bottom: point.y + 16 };
-  };
-  const clamp = (node) => {
-    const point = placed.get(node.id);
-    const reach = labelWidth(node);
-    const radius = NODE_STYLE[node.kind]?.radius ?? 5;
-    point.x = sideOf(node) > 0 ? Math.min(width - 8 - reach, Math.max(centre.x + 44, point.x)) : Math.max(8 + reach, Math.min(centre.x - 44, point.x));
-    point.y = Math.max(radius + 52, Math.min(height - radius - 16, point.y));
-  };
-  for (const node of nodes) if (node.kind !== "self") clamp(node);
-  for (let step = 0; step < 160; step += 1) {
-    let moved = false;
-    for (let a = 0; a < nodes.length; a += 1) {
-      for (let b = a + 1; b < nodes.length; b += 1) {
-        const first = boxOf(nodes[a]);
-        const second = boxOf(nodes[b]);
-        const overlapX = Math.min(first.right, second.right) - Math.max(first.left, second.left);
-        const overlapY = Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top);
-        if (overlapX <= 0 || overlapY <= 0) continue;
-        moved = true;
-        const pointA = placed.get(nodes[a].id);
-        const pointB = placed.get(nodes[b].id);
-        const push = Math.min(overlapY, 12) / 2 + 0.5;
-        const direction = pointA.y <= pointB.y ? -1 : 1;
-        if (nodes[a].kind === "self") pointB.y += (pointB.y >= centre.y ? 1 : -1) * push * 2;
-        else if (nodes[b].kind === "self") pointA.y += (pointA.y >= centre.y ? 1 : -1) * push * 2;
-        else {
-          pointA.y += direction * push;
-          pointB.y -= direction * push;
-        }
-      }
+    const hidden = hiddenOf(graph, list[0].kind, list.filter((node) => node.kind === list[0].kind).length);
+    const words = MORE_WORDS[list[0].kind];
+    if (hidden > 0 && words) {
+      const last = placed.get(list[list.length - 1].id);
+      more.push({ x: last.x + side * (radius + 9), y: last.y + 30, side, text: `+${hidden} ${hidden > 1 ? words[1] : words[0]}` });
     }
-    for (const node of nodes) if (node.kind !== "self") clamp(node);
-    if (!moved) break;
-  }
-  return placed;
+  };
+
+  const fitBand = (list, room, gap) => {
+    let chosen = list;
+    let share = 0;
+    while (chosen.length) {
+      const fixed = chosen.reduce((sum, node) => sum + NODE_STYLE[node.kind].radius * 2 + 10, 0) + gap * (chosen.length - 1);
+      share = (room - fixed) / chosen.length;
+      if (share >= 64) break;
+      chosen = chosen.slice(0, -1);
+    }
+    const labels = chosen.map((node) => measureNode(ctx, node));
+    let cap = LABEL_MAX;
+    while (labels.reduce((sum, value) => sum + Math.min(value, cap), 0) > share * chosen.length && cap > 64) cap -= 2;
+    return chosen.map((node, index) => [node, NODE_STYLE[node.kind].radius * 2 + 10 + Math.min(labels[index], cap)]);
+  };
+
+  const band = (list, y, align, limit = width - 26) => {
+    if (!list.length) return;
+    const gap = 26;
+    const room = align === "left" ? limit - 26 : width - 52;
+    const kind = list[0].kind;
+    const words = MORE_WORDS[kind];
+    let kept = fitBand(list, room, gap);
+    let hidden = hiddenOf(graph, kind, kept.length);
+    if (hidden > 0 && words) {
+      kept = fitBand(list, room - 96, gap);
+      hidden = hiddenOf(graph, kind, kept.length);
+    }
+    const total = kept.reduce((sum, [, size]) => sum + size, 0) + gap * Math.max(0, kept.length - 1) + (hidden > 0 && words ? 96 : 0);
+    let x = align === "left" ? 26 : (width - total) / 2;
+    for (const [node, size] of kept) {
+      const radius = NODE_STYLE[node.kind].radius;
+      placed.set(node.id, { x: x + radius, y, side: 1, room: size - radius * 2 - 10 });
+      x += size + gap;
+    }
+    if (hidden > 0 && words) more.push({ x, y, side: 1, text: `+${hidden} ${hidden > 1 ? words[1] : words[0]}` });
+  };
+
+  const rightStart = right.length ? columnX(right, 1) - Math.max(...right.map((node) => NODE_STYLE[node.kind].radius)) - 40 : width - 26;
+  band(upper, upperBand, "left", rightStart);
+  band(lower, lowerBand, "centre");
+  column(names, -1, columnTop, columnBottom);
+  column(right, 1, right.length > 5 ? 70 : columnTop, columnBottom);
+  return { placed, centre, more };
 }
 
 function initialOf(text) {
@@ -326,130 +388,317 @@ function fitText(ctx, text, maxWidth) {
   return `${characters.join("").trimEnd()}…`;
 }
 
-function drawLabel(ctx, node, point, side, width) {
+function drawLabel(ctx, node, point) {
   const style = NODE_STYLE[node.kind] ?? NODE_STYLE.name;
-  const gap = style.radius + 8;
-  const x = point.x + side * gap;
-  const room = Math.max(40, side > 0 ? width - x - 8 : x - 8);
+  const side = point.side;
+  const x = point.x + side * (style.radius + 10);
+  const room = Math.max(40, Math.min(LABEL_MAX, point.room));
+  const sub = subOf(node);
   ctx.textAlign = side > 0 ? "left" : "right";
   ctx.textBaseline = "middle";
-  ctx.shadowColor = "rgba(0, 0, 0, 0.95)";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
   ctx.shadowBlur = 6;
   ctx.fillStyle = style.text;
-  ctx.font = "600 12.5px Satoshi, 'Segoe UI', sans-serif";
-  ctx.fillText(fitText(ctx, node.label ?? "", room), x, node.sub ? point.y - 7 : point.y);
-  if (node.sub) {
-    ctx.fillStyle = "rgba(232, 217, 204, 0.72)";
-    ctx.font = "500 10.5px Satoshi, 'Segoe UI', sans-serif";
-    ctx.fillText(fitText(ctx, node.sub, room), x, point.y + 8);
+  ctx.font = LABEL_FONT;
+  ctx.letterSpacing = "0px";
+  ctx.fillText(fitText(ctx, node.label ?? "", room), x, sub ? point.y - 8 : point.y);
+  if (sub) {
+    ctx.fillStyle = "rgba(226, 184, 102, 0.82)";
+    ctx.font = SUB_FONT;
+    ctx.letterSpacing = "1.4px";
+    ctx.fillText(fitText(ctx, String(sub).toLocaleUpperCase("fr-FR"), room), x, point.y + 9);
+    ctx.letterSpacing = "0px";
   }
   ctx.shadowBlur = 0;
 }
+
+function drawMore(ctx, marker) {
+  ctx.textAlign = marker.side > 0 ? "left" : "right";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(226, 184, 102, 0.7)";
+  ctx.font = SUB_FONT;
+  ctx.letterSpacing = "1.4px";
+  ctx.fillText(marker.text.toLocaleUpperCase("fr-FR"), marker.x, marker.y);
+  ctx.letterSpacing = "0px";
+}
+
+function curveOf(from, to, bend) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  return { x: (from.x + to.x) / 2 - dy * bend, y: (from.y + to.y) / 2 + dx * bend };
+}
+
+function roundedSquare(ctx, x, y, half, corner) {
+  ctx.beginPath();
+  ctx.roundRect(x - half, y - half, half * 2, half * 2, corner);
+}
+
+function lacquerFill(ctx, x, y, radius) {
+  const fill = ctx.createRadialGradient(x - radius * 0.35, y - radius * 0.4, 1, x, y, radius * 1.2);
+  fill.addColorStop(0, "#5c0006");
+  fill.addColorStop(1, "#1a0203");
+  return fill;
+}
+
+function drawInitial(ctx, text, x, y, size, color) {
+  ctx.fillStyle = color;
+  ctx.font = `700 ${size}px Satoshi, 'Segoe UI', sans-serif`;
+  ctx.letterSpacing = "0px";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(initialOf(text), x, y + 0.5);
+}
+
+function drawPicture(ctx, picture, x, y, half, shape) {
+  ctx.save();
+  if (shape === "square") roundedSquare(ctx, x, y, half, half * 0.32);
+  else {
+    ctx.beginPath();
+    ctx.arc(x, y, half, 0, Math.PI * 2);
+  }
+  ctx.clip();
+  ctx.drawImage(picture, x - half, y - half, half * 2, half * 2);
+  ctx.restore();
+}
+
+function drawHalo(ctx, x, y, radius, colour, strength) {
+  const halo = ctx.createRadialGradient(x, y, radius * 0.6, x, y, radius * 2.2);
+  halo.addColorStop(0, `rgba(${colour}, ${strength.toFixed(3)})`);
+  halo.addColorStop(1, `rgba(${colour}, 0)`);
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(x, y, radius * 2.2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawEnso(ctx, x, y, radius) {
+  const steps = 90;
+  const start = -Math.PI * 0.62;
+  const sweep = Math.PI * 1.78;
+  ctx.lineCap = "round";
+  for (let step = 0; step < steps; step += 1) {
+    const share = step / steps;
+    const from = start + share * sweep;
+    const to = start + (share + 1 / steps) * sweep + 0.01;
+    ctx.strokeStyle = share < 0.5 ? INK.goldLight : INK.gold;
+    ctx.globalAlpha = 0.55 + 0.4 * Math.sin(Math.PI * Math.min(1, share * 1.3));
+    ctx.lineWidth = 0.8 + 3.6 * Math.sin(Math.PI * Math.min(1, 0.12 + share * 0.95)) ** 0.7;
+    ctx.beginPath();
+    ctx.arc(x, y, radius + Math.sin(share * 9) * 0.6, from, to);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.lineCap = "butt";
+}
+
+function drawNode(ctx, node, point, picture, breath) {
+  const { x, y } = point;
+  const radius = NODE_STYLE[node.kind]?.radius ?? 5;
+  if (node.kind === "name") {
+    drawHalo(ctx, x, y, radius, "226, 184, 102", 0.12 + 0.14 * breath);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = INK.lacquer;
+    ctx.fillRect(-radius - 1.5, -radius - 1.5, radius * 2 + 3, radius * 2 + 3);
+    const shine = ctx.createLinearGradient(-radius, -radius, radius, radius);
+    shine.addColorStop(0, INK.goldLight);
+    shine.addColorStop(1, INK.goldDeep);
+    ctx.fillStyle = shine;
+    ctx.fillRect(-radius * 0.72, -radius * 0.72, radius * 1.44, radius * 1.44);
+    ctx.restore();
+    return;
+  }
+  if (node.kind === "twin") {
+    drawHalo(ctx, x, y, radius, "225, 6, 19", 0.18 + 0.2 * breath);
+    roundedSquare(ctx, x, y, radius, 3);
+    ctx.fillStyle = INK.red;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 214, 204, 0.6)";
+    ctx.lineWidth = 1;
+    roundedSquare(ctx, x, y, radius - 2.8, 2);
+    ctx.stroke();
+    drawInitial(ctx, String(node.label ?? "").replace(/^@/, ""), x, y, 12, INK.cream);
+    return;
+  }
+  if (node.kind === "server") {
+    drawHalo(ctx, x, y, radius, "226, 184, 102", 0.08 + 0.12 * breath);
+    roundedSquare(ctx, x, y, radius, radius * 0.34);
+    ctx.fillStyle = lacquerFill(ctx, x, y, radius);
+    ctx.fill();
+    if (picture) drawPicture(ctx, picture, x, y, radius - 2, "square");
+    else drawInitial(ctx, node.label, x, y, 15, INK.goldLight);
+    roundedSquare(ctx, x, y, radius, radius * 0.34);
+    ctx.strokeStyle = INK.gold;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    return;
+  }
+  if (node.kind === "account") {
+    drawHalo(ctx, x, y, radius, "226, 184, 102", 0.08 + 0.12 * breath);
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = INK.lacquer;
+    ctx.fill();
+    ctx.strokeStyle = INK.gold;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = INK.goldLight;
+    ctx.fill();
+    return;
+  }
+  if (node.kind === "self") {
+    drawHalo(ctx, x, y, radius, "225, 6, 19", 0.28 + 0.22 * breath);
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = lacquerFill(ctx, x, y, radius);
+    ctx.fill();
+    if (picture) drawPicture(ctx, picture, x, y, radius - 2, "circle");
+    else drawInitial(ctx, node.label, x, y, 28, INK.goldLight);
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = INK.cream;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    drawEnso(ctx, x, y, radius + 11);
+    return;
+  }
+  drawHalo(ctx, x, y, radius, "226, 184, 102", 0.08 + 0.12 * breath);
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = lacquerFill(ctx, x, y, radius);
+  ctx.fill();
+  if (picture) drawPicture(ctx, picture, x, y, radius - 2, "circle");
+  else drawInitial(ctx, node.label, x, y, node.kind === "clan" ? 12 : 14, node.kind === "clan" ? INK.goldLight : INK.cream);
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = node.kind === "clan" ? INK.gold : "rgba(251, 243, 234, 0.85)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+const WAVE = 17;
+
+function wavePattern(width, height) {
+  const strip = document.createElement("canvas");
+  strip.width = Math.ceil(width + WAVE * 4);
+  strip.height = Math.ceil(height);
+  const paint = strip.getContext("2d");
+  const rows = Math.ceil(height / (WAVE / 2)) + 2;
+  for (let row = 0; row < rows; row += 1) {
+    const y = row * (WAVE / 2);
+    for (let x = (row % 2) * WAVE - WAVE; x < strip.width + WAVE; x += WAVE * 2) {
+      paint.beginPath();
+      paint.arc(x, y, WAVE, 0, Math.PI * 2);
+      paint.fillStyle = "#0b0303";
+      paint.fill();
+      for (const share of [1, 0.72, 0.44]) {
+        paint.beginPath();
+        paint.arc(x, y, WAVE * share - 0.6, Math.PI, Math.PI * 2);
+        paint.strokeStyle = "rgba(226, 184, 102, 0.5)";
+        paint.lineWidth = 1;
+        paint.stroke();
+      }
+    }
+  }
+  paint.globalCompositeOperation = "destination-in";
+  const fade = paint.createLinearGradient(0, 0, 0, strip.height);
+  fade.addColorStop(0, "rgba(0, 0, 0, 0)");
+  fade.addColorStop(0.55, "rgba(0, 0, 0, 0.55)");
+  fade.addColorStop(1, "rgba(0, 0, 0, 1)");
+  paint.fillStyle = fade;
+  paint.fillRect(0, 0, strip.width, strip.height);
+  return strip;
+}
+
+async function blossomDecor(width, height) {
+  const picture = await loadPicture(DECOR + "prunier.webp");
+  if (!picture) return null;
+  const layer = document.createElement("canvas");
+  const size = Math.round(height * 0.95);
+  layer.width = size;
+  layer.height = size;
+  const paint = layer.getContext("2d");
+  const crop = { x: picture.naturalWidth * 0.3, y: 0, w: picture.naturalWidth * 0.7, h: picture.naturalWidth * 0.7 };
+  paint.drawImage(picture, crop.x, crop.y, crop.w, crop.h, 0, 0, size, size);
+  paint.globalCompositeOperation = "destination-in";
+  const fade = paint.createRadialGradient(size, 0, size * 0.15, size, 0, size * 0.95);
+  fade.addColorStop(0, "rgba(0, 0, 0, 1)");
+  fade.addColorStop(1, "rgba(0, 0, 0, 0)");
+  paint.fillStyle = fade;
+  paint.fillRect(0, 0, size, size);
+  return { layer, x: width - size, y: 0 };
+}
+
+const LINK_STYLE = {
+  member: { color: "226, 184, 102", alpha: 0.5, width: 1.4, dash: [], pulse: true },
+  friend: { color: "251, 243, 234", alpha: 0.36, width: 1.2, dash: [], pulse: true },
+  wore: { color: "226, 184, 102", alpha: 0.42, width: 1.2, dash: [], pulse: true },
+  linked: { color: "226, 184, 102", alpha: 0.38, width: 1.1, dash: [2, 4], pulse: true },
+  tag: { color: "226, 184, 102", alpha: 0.42, width: 1.1, dash: [], pulse: true },
+  nickname: { color: "226, 184, 102", alpha: 0.22, width: 1, dash: [1.5, 4], pulse: false },
+  "same-name": { color: "255, 42, 54", alpha: 0.6, width: 1.2, dash: [5, 4], pulse: false },
+};
 
 let sky = null;
 
 function paintSky(progress) {
   if (!sky) return false;
-  const { ctx, width, height, graph, placed, pictures, stars, kinds } = sky;
+  const { ctx, width, height, graph, placed, centre, pictures, waves, decor, more } = sky;
   const turn = progress * Math.PI * 2;
   ctx.clearRect(0, 0, width, height);
-  ctx.lineWidth = 0.6;
-  for (const [from, to, strength] of sky.web) {
-    ctx.strokeStyle = `rgba(232, 217, 204, ${(strength * (0.75 + 0.25 * Math.sin(turn + from.phase))).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.lineTo(to.x, to.y);
-    ctx.stroke();
+  if (decor) {
+    ctx.globalAlpha = 0.3;
+    ctx.drawImage(decor.layer, decor.x, decor.y);
+    ctx.globalAlpha = 1;
   }
-  for (const star of stars) {
-    ctx.fillStyle = `rgba(251, 243, 234, ${(star.a * (0.55 + 0.45 * Math.sin(turn * star.twinkle + star.phase))).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  graph.links.forEach((link, index) => {
+  ctx.globalAlpha = 0.55;
+  ctx.drawImage(waves, -WAVE * 2 * progress - WAVE, height - waves.height);
+  ctx.globalAlpha = 1;
+  const pulse = Math.sin(Math.PI * progress);
+  for (const link of graph.links) {
     const from = placed.get(link.source);
     const to = placed.get(link.target);
-    if (!from || !to) return;
-    const gradient = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
-    gradient.addColorStop(0, NODE_STYLE[kinds.get(link.source)]?.glow ?? "rgba(255,255,255,0.6)");
-    gradient.addColorStop(1, NODE_STYLE[kinds.get(link.target)]?.glow ?? "rgba(255,255,255,0.6)");
-    ctx.strokeStyle = gradient;
-    ctx.globalAlpha = link.kind === "same-name" ? 0.7 : link.kind === "nickname" ? 0.38 : 0.5;
-    ctx.lineWidth = link.kind === "member" || link.kind === "friend" ? 1.4 : 1;
-    ctx.setLineDash(link.kind === "same-name" ? [4, 4] : link.kind === "nickname" ? [2, 5] : []);
-    ctx.lineDashOffset = -progress * 16;
+    if (!from || !to) continue;
+    const style = LINK_STYLE[link.kind] ?? LINK_STYLE.wore;
+    const bend = link.kind === "same-name" ? 0.12 : link.kind === "nickname" ? 0.06 : (to.x >= from.x ? -0.07 : 0.07);
+    const control = curveOf(from, to, bend);
+    const line = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+    const base = `rgba(${style.color}, ${style.alpha})`;
+    const tail = `rgba(${style.color}, ${(style.alpha * 0.6).toFixed(3)})`;
+    line.addColorStop(0, base);
+    if (style.pulse) {
+      const peak = `rgba(251, 230, 180, ${(style.alpha + 0.45 * pulse).toFixed(3)})`;
+      const mid = Math.min(0.92, Math.max(0.08, progress));
+      line.addColorStop(Math.max(0, mid - 0.08), base);
+      line.addColorStop(mid, peak);
+      line.addColorStop(Math.min(1, mid + 0.08), tail);
+    }
+    line.addColorStop(1, tail);
+    ctx.strokeStyle = line;
+    ctx.lineWidth = style.width;
+    ctx.setLineDash(style.dash);
+    ctx.lineDashOffset = 0;
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
-    ctx.lineTo(to.x, to.y);
+    ctx.quadraticCurveTo(control.x, control.y, to.x, to.y);
     ctx.stroke();
     ctx.setLineDash([]);
-    const travel = (progress + (index * 0.137) % 1) % 1;
-    const x = from.x + (to.x - from.x) * travel;
-    const y = from.y + (to.y - from.y) * travel;
-    ctx.globalAlpha = 0.9 * Math.sin(Math.PI * travel);
-    ctx.fillStyle = "#ffffff";
-    ctx.shadowColor = NODE_STYLE[kinds.get(link.target)]?.glow ?? "#ffffff";
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    ctx.arc(x, y, 1.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-  });
-  ctx.globalAlpha = 1;
-  const centre = placed.get("self");
+  }
   graph.nodes.forEach((node, index) => {
     const point = placed.get(node.id);
     if (!point) return;
-    const style = NODE_STYLE[node.kind] ?? NODE_STYLE.name;
-    const picture = pictures.get(node.id);
-    const pulse = 0.5 + 0.5 * Math.sin(turn + index * 0.9);
-    ctx.shadowColor = style.glow;
-    ctx.shadowBlur = (node.kind === "self" ? 22 : 8) + pulse * (node.kind === "self" ? 16 : 10);
-    ctx.fillStyle = style.color;
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, style.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    if (picture) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, style.radius - 2, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(picture, point.x - style.radius + 2, point.y - style.radius + 2, (style.radius - 2) * 2, (style.radius - 2) * 2);
-      ctx.restore();
-      ctx.strokeStyle = node.kind === "self" ? "#ffffff" : style.color;
-      ctx.lineWidth = node.kind === "self" ? 2.5 : 1.5;
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, style.radius - 1, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (style.radius >= 10) {
-      ctx.fillStyle = "#1a0b02";
-      ctx.font = "700 12px Satoshi, 'Segoe UI', sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(initialOf(node.label), point.x, point.y + 0.5);
-    }
-    if (node.kind === "self") {
-      ctx.save();
-      ctx.translate(point.x, point.y);
-      ctx.rotate(turn);
-      ctx.strokeStyle = "rgba(226, 184, 102, 0.85)";
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([3, 7]);
-      ctx.beginPath();
-      ctx.arc(0, 0, style.radius + 9, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      ctx.setLineDash([]);
-    } else {
-      drawLabel(ctx, node, point, point.x >= centre.x ? 1 : -1, width);
-    }
+    const breath = 0.5 + 0.5 * Math.sin(turn + index * 0.7);
+    drawNode(ctx, node, point, pictures.get(node.id), node.kind === "self" ? 0.5 + 0.5 * Math.sin(turn) : breath);
+    if (node.kind !== "self") drawLabel(ctx, node, point);
   });
+  for (const marker of more) drawMore(ctx, marker);
   return true;
 }
 
-async function drawConstellation(host, graph) {
+async function drawConstellation(host, fullGraph) {
   const width = host.clientWidth;
   const height = host.clientHeight;
   const ratio = window.devicePixelRatio || 1;
@@ -461,30 +710,22 @@ async function drawConstellation(host, graph) {
   host.append(surface);
   const ctx = surface.getContext("2d");
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  const random = seeded(2026);
-  const stars = Array.from({ length: 110 }, () => ({ x: random() * width, y: random() * height, r: 0.4 + random() * 1.2, a: 0.15 + random() * 0.45, twinkle: 1 + Math.floor(random() * 3), phase: random() * Math.PI * 2 }));
-  const web = [];
-  for (const star of stars) {
-    stars
-      .map((other) => ({ other, d: Math.hypot(other.x - star.x, other.y - star.y) }))
-      .filter((entry) => entry.d > 0 && entry.d < 70)
-      .sort((left, right) => left.d - right.d)
-      .slice(0, 2)
-      .forEach(({ other, d }) => web.push([star, other, 0.12 * (1 - d / 70)]));
-  }
-  if (!graph || graph.nodes.length <= 1) {
-    sky = { ctx, width, height, graph: { nodes: [], links: [] }, placed: new Map(), pictures: new Map(), stars, web, kinds: new Map() };
+  const waves = wavePattern(width, 96);
+  const decor = await blossomDecor(width, height);
+  if (!fullGraph || fullGraph.nodes.length <= 1) {
+    sky = { ctx, width, height, graph: { nodes: [], links: [] }, placed: new Map(), centre: { x: width / 2, y: height / 2 }, pictures: new Map(), waves, decor, more: [] };
     paintSky(0);
+    sky = null;
     ctx.fillStyle = "rgba(232, 217, 204, 0.7)";
-    ctx.font = "500 14px Satoshi, 'Segoe UI', sans-serif";
+    ctx.font = "500 15px Satoshi, 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("Aucune relation connue pour l'instant", width / 2, height / 2);
-    sky = null;
     return null;
   }
-  const placed = layoutGraph(graph, width, height);
+  const graph = visibleGraph(fullGraph);
+  const { placed, centre, more } = layoutGraph(ctx, graph, width, height);
   const pictures = new Map(await Promise.all(graph.nodes.filter((node) => node.icon).map(async (node) => [node.id, await loadPicture(node.icon)])));
-  sky = { ctx, width, height, graph, placed, pictures, stars, web, kinds: new Map(graph.nodes.map((node) => [node.id, node.kind])) };
+  sky = { ctx, width, height, graph, placed, centre, pictures, waves, decor, more };
   paintSky(0);
   const box = host.getBoundingClientRect();
   return { x: Math.floor(box.left), y: Math.floor(box.top), width: Math.ceil(box.width), height: Math.ceil(box.height) };

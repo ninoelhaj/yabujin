@@ -1,11 +1,11 @@
 export const BUCKET_MS = 10 * 60_000;
-export const ACTIVITY_KINDS = ["command", "play", "warn", "error"];
+const ACTIVITY_KINDS = ["command", "play", "warn", "error"];
 
 const MAX_ENTRIES = 600;
 const KEEP_MS = 7 * 86_400_000;
 const PRUNE_EVERY_MS = 60 * 60_000;
 
-export function kindOf(icon, tone) {
+function kindOf(icon, tone) {
   if (tone === "error" || icon === "error" || icon === "ban") return "error";
   if (icon === "command") return "command";
   if (icon === "music" || icon === "video") return "play";

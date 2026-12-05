@@ -24,7 +24,7 @@ const hasReverb = existsSync(ASSETS.reverb);
 const hasScene = existsSync(ASSETS.musicScene);
 
 const STEREO_INPUT = "aresample=48000,aformat=channel_layouts=stereo";
-export const VOICEMEETER = Object.freeze({
+const VOICEMEETER = Object.freeze({
   presence: Object.freeze({ frequency: 3200, gain: 1.5 }),
   brightness: Object.freeze({ frequency: 6500, gain: 3.5 }),
   chorus: Object.freeze({

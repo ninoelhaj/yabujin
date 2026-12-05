@@ -12,6 +12,10 @@ const NBSP = String.fromCharCode(0xa0);
 const TOKEN = /\\([\\*_~`|<>#[\]()])|`([^`]+)`|\*\*(.+?)\*\*|\*([^*]+)\*|<@!?(\d{15,21})>|<t:(\d+)(?::([a-zA-Z]))?>|\[([^\]]+)\]\(<?([^)>\s]+)>?\)/g;
 
 const logos = new Map();
+
+export function forgetLogos() {
+  logos.clear();
+}
 const strutAdvances = new Map();
 
 function relative(time) {

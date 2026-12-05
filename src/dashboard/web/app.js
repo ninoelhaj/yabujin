@@ -4,17 +4,25 @@ import { ago, number, span } from "./lib/format.js";
 import { icon } from "./lib/icons.js";
 import { TONES } from "./lib/ui.js";
 import { createAccess } from "./pages/access.js";
+import { createAccounts } from "./pages/accounts.js";
+import { createCollect } from "./pages/collect.js";
+import { createImages } from "./pages/images.js";
 import { createJournal } from "./pages/journal.js";
 import { createOverview } from "./pages/overview.js";
 import { createPlayers } from "./pages/players.js";
 import { createSettings } from "./pages/settings.js";
 import { createSystem } from "./pages/system.js";
+import { createVault } from "./pages/vault.js";
 
 const PAGES = [
   { id: "overview", label: "Vue d'ensemble", icon: "home", group: "Général", create: createOverview },
   { id: "players", label: "Lecture", icon: "music", group: "Général", create: createPlayers },
   { id: "journal", label: "Journal", icon: "journal", group: "Général", create: createJournal },
   { id: "access", label: "Accès", icon: "shield", group: "Gestion", create: createAccess },
+  { id: "collect", label: "Collecte", icon: "database", group: "Gestion", create: createCollect },
+  { id: "accounts", label: "Comptes", icon: "users", group: "Gestion", create: createAccounts },
+  { id: "vault", label: "Coffre", icon: "lock", group: "Gestion", create: createVault },
+  { id: "images", label: "Images", icon: "folder", group: "Gestion", create: createImages },
   { id: "system", label: "Système", icon: "cpu", group: "Machine", create: createSystem },
   { id: "settings", label: "Réglages", icon: "sliders", group: "Machine", create: createSettings },
 ];

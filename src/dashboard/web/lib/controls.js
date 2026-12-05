@@ -7,7 +7,7 @@ function mediaUrl(id) {
   return `/api/media/${encodeURIComponent(id)}`;
 }
 
-export function imageUrl(option, currentTheme) {
+function imageUrl(option, currentTheme) {
   if (option.image) return mediaUrl(option.image);
   if (!option.preview || option.preview === "nfo") return null;
   const theme = option.preview === "theme:current" ? currentTheme() : option.preview.slice(6);

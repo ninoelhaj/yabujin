@@ -18,7 +18,7 @@ const MUTED = "#e0b8bb";
 const PINK = "#ff9da5";
 const INK = "#2c252b";
 const MONO = { family: "Consolas", file: "C:\\Windows\\Fonts\\consola.ttf" };
-const TABS = [["help", "Commandes"], ["play", "Lecture"], ["queue", "File"], ["notes", "Carnet"]];
+const TABS = [["help", "Commandes"], ["play", "Lecture"], ["queue", "File"], ["names", "Noms"]];
 const APP = path.join(ROOT, "assets", "pp", "yabujin-sang.png");
 const SEGMENTS = [[5, 3, 22, 3], [25, 6, 25, 19], [25, 26, 25, 39], [5, 42, 22, 42], [2, 26, 2, 39], [2, 6, 2, 19], [5, 22, 22, 22]];
 const DIGITS = ["012345", "12", "01643", "01623", "5612", "05623", "056234", "012", "0123456", "012356"];
@@ -86,7 +86,7 @@ function chrome(height, displayBottom, active) {
 
 function groupOf(command) {
   if (["video", "tiktok", "tiktoklive", "quran", "coran"].includes(command)) return "play";
-  if (["note", "delnote", "prevnames", "delnames"].includes(command)) return "notes";
+  if (["prevnames", "delnames"].includes(command)) return "names";
   return command;
 }
 
@@ -149,7 +149,6 @@ function modeTitle(group, card) {
     return card.command === "video" || card.command === "tiktoklive" ? "Go Live" : "En lecture";
   }
   if (group === "queue") return "File d’attente";
-  if (group === "notes") return card.command === "notes" ? "Carnet de notes" : card.kicker?.replace(/^[^\p{L}]+/u, "");
   if (group === "help") return "Commandes";
   return card.kicker?.replace(/^[^\p{L}]+/u, "") ?? ({ error: "Erreur", warn: "Attention" })[card.tone] ?? "Yabujin";
 }
@@ -196,7 +195,7 @@ async function display(layers, card, context, group) {
   const track = card.activity && card.title;
   const cover = await picture(card.thumbnail, 112, false, 8);
   const width = INNER - (cover ? 136 : 0);
-  const heading = await label(title ?? "Carnet de notes", 38, IVORY, FONTS.heavy, width);
+  const heading = await label(title, 38, IVORY, FONTS.heavy, width);
   layer(layers, heading, LEFT, CONTENT_TOP);
   let y = CONTENT_TOP + heading.height + 17;
   if (cover) {
@@ -228,7 +227,7 @@ async function display(layers, card, context, group) {
     }
   }
   y = await sections(layers, Math.round(y + 12), card, context);
-  if (card.footer && group !== "queue" && !(group === "notes" && card.command === "notes")) {
+  if (card.footer && group !== "queue") {
     const footer = await markup(card.footer, context, 21, MUTED);
     layer(layers, footer, LEFT, y + 10);
     y += footer.height + 12;

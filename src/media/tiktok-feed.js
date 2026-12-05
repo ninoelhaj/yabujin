@@ -136,7 +136,7 @@ function abortable(task, signal) {
   });
 }
 
-export async function downloadDirect(url, file, signal, platform = "tiktok") {
+async function downloadDirect(url, file, signal, platform = "tiktok") {
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" || !VIDEO_CDN.test(parsed.hostname)) {
     throw new BlockedAddressError("Hôte vidéo inattendu.");

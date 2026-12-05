@@ -29,8 +29,7 @@ TITRES = [("fonctionnalites", "Fonctionnalités", 82, 58), ("plateformes", "Plat
           ("commandes", "Commandes", 82, 58),
           ("musique", "Musique", 64, 44), ("stream", "Stream", 64, 44),
           ("gardien", "Gardien", 64, 44), ("ombre", "Ombre", 64, 44),
-          ("lecture", "Lecture", 82, 58), ("file", "File", 82, 58), ("notes", "Notes", 82, 58),
-          ("note", "Note", 82, 58), ("carnet", "Carnet", 82, 58), ("etat", "État", 82, 58),
+          ("lecture", "Lecture", 82, 58), ("file", "File", 82, 58), ("etat", "État", 82, 58),
           ("prevnames", "Prevnames", 82, 58), ("whitelist", "Whitelist", 82, 58),
           ("blacklist", "Blacklist", 82, 58), ("yabujin", "Yabujin", 82, 58)]
 

@@ -17,7 +17,7 @@ const MEDIA = {
   draco: ["centipede/draco.png", 360],
   logo: ["logo.png", 256],
 };
-const TITLES = new Set(["blacklist", "carnet", "commandes", "etat", "file", "fonctionnalites", "gardien", "lecture", "musique", "note", "notes", "ombre", "plateformes", "prevnames", "stream", "whitelist", "yabujin"]);
+const TITLES = new Set(["blacklist", "commandes", "etat", "file", "fonctionnalites", "gardien", "lecture", "musique", "ombre", "plateformes", "prevnames", "stream", "whitelist", "yabujin"]);
 const ANSI = /\u001b\[[0-9;]*m/g;
 
 function sampleCard(selfId) {
@@ -58,6 +58,9 @@ export function createPreviews({ assetsDir, context }) {
   }
 
   return {
+    forget() {
+      cache.clear();
+    },
     media(id) {
       const [file, width] = Object.hasOwn(MEDIA, id) ? MEDIA[id] : id.startsWith("title-") && TITLES.has(id.slice(6)) ? [`titres/${id.slice(6)}.png`, 520] : [];
       if (!file) return null;

@@ -26,7 +26,7 @@ export function formatValue(key, value) {
   throw new EnvFileError(`${key} : valeur impossible à écrire telle quelle dans .env.`);
 }
 
-export function versionOf(text) {
+function versionOf(text) {
   return createHash("sha256").update(text).digest("base64url").slice(0, 24);
 }
 

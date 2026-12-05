@@ -11,7 +11,7 @@ export const QURAN = Object.freeze({
   tail: 0.4,
 });
 
-export const MP3QURAN = Object.freeze({ origin: "https://cdn.mp3quran.net" });
+const MP3QURAN = Object.freeze({ origin: "https://cdn.mp3quran.net" });
 
 const FOLDER = /^[a-z0-9-]+\/r\d+$/;
 
@@ -326,7 +326,7 @@ export function trustedTrack(track, source) {
   return Boolean(track) && track.channelVerified === true && track.channelId === source.channel && !forbiddenContent(track.title, track.tags ?? []) && !forbiddenDescription(track.description);
 }
 
-export const LIVE_SOURCE = Object.freeze({ channel: CHANNELS.quranTv });
+const LIVE_SOURCE = Object.freeze({ channel: CHANNELS.quranTv });
 export const LIVE_URL = `https://www.youtube.com/channel/${CHANNELS.quranTv}/live`;
 
 export function createQuranSession({ probe, resolver, prepareScene, focus = {}, maxSeconds = QURAN.maxSeconds, random = Math.random }) {

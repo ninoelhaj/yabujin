@@ -523,7 +523,7 @@ ${accentBar(height, tone, "#f2c14e")}`,
   },
 });
 
-export const DEFAULT_THEME = "profil";
+const DEFAULT_THEME = "profil";
 
 export function themeOf(name) {
   return THEMES[name] ?? THEMES[DEFAULT_THEME];

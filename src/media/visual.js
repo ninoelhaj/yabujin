@@ -243,7 +243,7 @@ export async function fittedText(text, { font, size, color, alpha = 1, maxWidth,
   return best;
 }
 
-export function roundedRect(width, height, radius, fill) {
+function roundedRect(width, height, radius, fill) {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" rx="${radius}" ry="${radius}" fill="${fill}"/></svg>`);
 }
 
@@ -453,7 +453,7 @@ function wipeEdge() {
   return sharp(data, { raw: { width: columns, height: pitch, channels: 1 } }).png().toBuffer();
 }
 
-export async function lyricsSprite(lines, color = FALLBACK_COLOR) {
+async function lyricsSprite(lines, color = FALLBACK_COLOR) {
   const pause = "• • •";
   const shown = lines.slice(0, LYRICS.maxLines);
   const { width, pitch, size } = LYRICS;

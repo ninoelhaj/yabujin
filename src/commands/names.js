@@ -28,7 +28,7 @@ export const nameCommands = [
       }
       const user = client.users.cache.get(target) ?? (await client.users.fetch(target).catch(() => null));
       if (user) {
-        names.record(user);
+        names.record(user, null, "lookup");
       }
       return ctx.reply(view.prevnames(target, names.history(target)), READ_SECONDS);
     },

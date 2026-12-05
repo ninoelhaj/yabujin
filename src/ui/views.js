@@ -198,7 +198,7 @@ function graphOf(person) {
         return { id: node.id, kind: node.kind, label: node.label, sub: node.lastSeen ? `vu ${dayLabel(node.lastSeen)}` : "même pseudo", userId: node.userId };
       }
       if (node.kind === "friend") {
-        return { id: node.id, kind: node.kind, label: node.label, sub: "ami en commun", icon: node.icon ?? null };
+        return { id: node.id, kind: node.kind, label: node.label, sub: "ami", icon: node.icon ?? null };
       }
       if (node.kind === "account") {
         return { id: node.id, kind: node.kind, label: node.label, sub: `${accountLabel(node.accountType)}${node.verified ? " · vérifié" : ""}` };
@@ -419,23 +419,30 @@ export const view = {
       ["info <id>", "fiche d'un compte, même hors serveur"],
       ["prevnames @user", "tous les anciens pseudos"],
     ];
+    const vault = [
+      ["coffre ajoute <catégorie> <texte>", "ranger un texte ou des images jointes dans ton coffre privé"],
+      ["coffre liste [catégorie] [images|textes] [7j]", "parcourir avec des filtres"],
+      ["coffre cherche <mots> · coffre voir <n°>", "retrouver, ouvrir (réponses en MP)"],
+      ["coffre verrou <catégorie> · supprime <n°>", "lecture seule, ménage"],
+    ];
     const owner = [
       ["stop", "tout arrêter et quitter le vocal"],
       ["wl @user · unwl @user", "whitelist (wl seul : liste)"],
       ["bl @user [2h] · unbl @user", "blacklist (bl seul : liste)"],
       ["delnames @user", "effacer ses anciens pseudos"],
+      ["coffre @user", "ouvrir le coffre d'un membre"],
       ["join <id du salon>", "rejoindre un salon précis"],
       ["clean · status", "ménage, état du bot"],
     ];
     const line = ([name, description]) => `${ink.blood(`${prefix}${name}`.padEnd(36))}${ink.bone(description)}`;
-    const body = [ink.gold("MUSIQUE"), ...music.map(line), ink.gold("PROFILS"), ...profiles.map(line)];
+    const body = [ink.gold("MUSIQUE"), ...music.map(line), ink.gold("PROFILS"), ...profiles.map(line), ink.gold("COFFRE"), ...vault.map(line)];
     if (isOwner) {
       body.push(ink.gold("OWNER"), ...owner.map(line));
     }
     const sources = "youtube · soundcloud · spotify · apple music · deezer · +1\u202f800 sites";
     const text = plate({ name: "Commandes", title: TAGLINE, label: sources, body, status: "serveurs · appels de groupe · mp" });
     const rows = (list) => list.map(([name, description]) => ({ command: `${prefix}${name}`, description }));
-    const sections = [{ heading: "Musique", rows: rows(music) }, { heading: "Profils", rows: rows(profiles) }];
+    const sections = [{ heading: "Musique", rows: rows(music) }, { heading: "Profils", rows: rows(profiles) }, { heading: "Coffre", rows: rows(vault) }];
     if (isOwner) {
       sections.push({ heading: "Owner", rows: rows(owner) });
     }
@@ -503,6 +510,82 @@ export const view = {
         ["Blacklist", `${blacklist}`],
       ],
     });
+  },
+
+  vaultOverview({ ownerId, self, categories, usage, prefix }) {
+    const where = self ? "Ton coffre" : `Coffre de <@${ownerId}>`;
+    const megabytes = (usage.bytes / 1024 / 1024).toFixed(1).replace(".", ",");
+    const room = usage.maxItems ? ` / ${usage.maxItems}` : "";
+    const subtitle = `${plural(usage.items, "objet")}${room} · ${megabytes} Mo`;
+    const hint = `${prefix}coffre ajoute <catégorie> <texte> (+ images) · liste · cherche <mots> · voir <n°>`;
+    if (categories.length === 0) {
+      return toast(ICON.shield, `${where} est vide. Range un texte ou des images : ${code(`${prefix}coffre ajoute idées mon texte`)}`);
+    }
+    const lockOf = (category) => (category.locked === 2 ? `${ICON.lock} owner · ` : category.locked === 1 ? `${ICON.lock} ` : "");
+    const stateOf = (category) => (category.locked === 2 ? "Owner" : category.locked === 1 ? "Verrou" : "Libre");
+    const shown = categories.slice(0, 20);
+    const rows = shown.map((category) => ({
+      badge: stateOf(category),
+      text: clean(category.label, 30),
+      meta: [plural(category.items, "objet"), category.images ? plural(category.images, "image") : null, category.texts ? plural(category.texts, "texte") : null, category.lastAt ? stamp(category.lastAt) : null].filter(Boolean).join(" · "),
+    }));
+    const text = [`${divider("Coffre")} · ${where}`, ...rows.map((row, index) => `> **${lockOf(shown[index])}${row.text}** · ${row.meta}`), `-# ${subtitle} · ${hint}`].join("\n").slice(0, 1990);
+    return reply(text, {
+      kicker: `${ICON.shield} Coffre`,
+      command: "coffre",
+      title: where,
+      subtitle,
+      avatarUser: self ? null : ownerId,
+      sections: [{ heading: "Catégories", rows }],
+      footer: hint,
+    });
+  },
+
+  vaultList({ ownerId, self, items, total, filters, page, pages }) {
+    const where = self ? "Ton coffre" : `Coffre de <@${ownerId}>`;
+    const described = [filters.category ? `« ${clean(filters.category, 30)} »` : null, filters.kind === "image" ? "images" : filters.kind === "text" ? "textes" : null, filters.span ?? null, filters.query ? `« ${clean(filters.query, 30)} »` : null].filter(Boolean).join(" · ");
+    if (items.length === 0) {
+      return toast(ICON.shield, `${where} : rien ne correspond${described ? ` (${described})` : ""}.`);
+    }
+    const rows = items.map((item) => ({
+      badge: String(item.number),
+      text: item.kind === "image" ? `${item.animated ? "GIF" : "Image"} ${item.width} × ${item.height}${item.text ? ` · ${clean(item.text, 50)}` : ""}` : clean(item.text.replace(/\s+/g, " "), 70),
+      meta: `${clean(item.category, 30)} · ${stamp(item.createdAt)}`,
+    }));
+    const subtitle = `${plural(total, "objet")}${described ? ` · ${described}` : ""}${pages > 1 ? ` · page ${page}/${pages}` : ""}`;
+    const text = [`${divider("Coffre")} · ${where}`, ...rows.map((row) => `> ${code(`n°${row.badge}`)} ${row.text} · ${row.meta}`), `-# ${subtitle} · coffre voir <n°> pour l'ouvrir`].join("\n").slice(0, 1990);
+    return reply(text, {
+      kicker: `${ICON.shield} Coffre`,
+      command: "coffre liste",
+      title: where,
+      subtitle,
+      sections: [{ rows }],
+      footer: "coffre voir <n°> pour l'ouvrir",
+    });
+  },
+
+  vaultItem({ ownerId, self, item }) {
+    const where = self ? "Ton coffre" : `Coffre de <@${ownerId}>`;
+    const head = `n°${item.number} · ${clean(item.category, 30)}`;
+    const paragraphs = item.text ? item.text.split(/\n+/).map((line) => line.trim()).filter(Boolean) : [];
+    const details = item.kind === "image" ? `${item.animated ? "GIF animé" : "Image"} ${item.width} × ${item.height} · ${Math.max(1, Math.round(item.bytes / 1024))} Ko` : plural(item.text.length, "caractère");
+    const text = [`${divider("Coffre")} · ${where} · **${head}**`, ...paragraphs.map((line) => `> ${clean(line, 400)}`), `-# ${details} · rangé ${stamp(item.createdAt)}`].join("\n").slice(0, 1990);
+    return reply(text, {
+      kicker: `${ICON.shield} Coffre`,
+      command: `coffre voir ${item.number}`,
+      title: head,
+      subtitle: `${details} · rangé ${stamp(item.createdAt, "f")}`,
+      sections: paragraphs.length ? [{ rows: paragraphs.slice(0, 14).map((line) => ({ text: clean(line, 160) })) }] : [],
+      footer: where,
+    });
+  },
+
+  vaultAdded({ added, skipped, category }) {
+    const numbers = added.map((item) => `n°${item.number}`).join(", ");
+    const images = added.filter((item) => item.kind === "image").length;
+    const what = images ? plural(images, "image") : "texte";
+    const ignored = skipped.length ? ` · ignoré : ${skipped.map((entry) => `${clean(entry.name, 30)} (${clean(entry.reason, 60)})`).join(", ")}` : "";
+    return toast(ICON.shield, `Rangé dans « ${clean(category, 30)} » : ${what} ${numbers}${ignored}`);
   },
 
   prevnames(targetId, entries) {

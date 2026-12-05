@@ -7,8 +7,10 @@ const MAX_TEXT = 120;
 const IMAGE_CACHE = 200;
 const STEP_DELAY_MS = 3_000;
 const CUSTOM_TYPE = 4;
-const DEFAULT_EMOJI = "🩸";
+const FALLBACK_EMOJI = "🩸";
+const DEFAULT_EMOJI = ":emojiyabujin:";
 const CUSTOM_EMOJI = /^<(a?):(\w{2,32}):(\d{17,20})>$/;
+const NAMED_EMOJI = /^:(\w{2,32}):$/;
 const MAX_UNICODE_EMOJI = 16;
 
 export function statusEmoji(value) {
@@ -17,10 +19,14 @@ export function statusEmoji(value) {
   if (custom) {
     return { id: custom[3], name: custom[2], animated: custom[1] === "a" };
   }
+  const named = NAMED_EMOJI.exec(text);
+  if (named) {
+    return { id: null, name: named[1], animated: false };
+  }
   if (text && text.length <= MAX_UNICODE_EMOJI && /\p{Extended_Pictographic}/u.test(text) && !/[\p{L}\p{N}<>:]/u.test(text)) {
     return text;
   }
-  return DEFAULT_EMOJI;
+  return statusEmoji(DEFAULT_EMOJI);
 }
 
 const LEVELS = Object.freeze([
@@ -72,7 +78,6 @@ export class Presence {
   #client;
   #appId;
   #emoji;
-  #emojiWarned = false;
   #status;
   #prefix;
   #stats;
@@ -337,13 +342,18 @@ export class Presence {
     }
     const premium = this.#client.user?.premiumType;
     if (premium === 0 || premium === null) {
-      if (!this.#emojiWarned) {
-        this.#emojiWarned = true;
-        this.#notice(`emoji « ${this.#emoji.name} » ignoré : un emoji de serveur dans le statut demande Nitro sur ce compte, retour à ${DEFAULT_EMOJI}`);
-      }
-      return DEFAULT_EMOJI;
+      this.#notice(`emoji « ${this.#emoji.name} » ignoré : un emoji de serveur dans le statut demande Nitro sur ce compte, retour à ${FALLBACK_EMOJI}`);
+      return FALLBACK_EMOJI;
     }
-    return this.#emoji;
+    if (this.#emoji.id) {
+      return this.#emoji;
+    }
+    const found = this.#client.emojis?.cache?.find((emoji) => emoji.name === this.#emoji.name);
+    if (!found) {
+      this.#notice(`emoji « ${this.#emoji.name} » introuvable dans les serveurs du compte, retour à ${FALLBACK_EMOJI}`);
+      return FALLBACK_EMOJI;
+    }
+    return { id: found.id, name: found.name, animated: Boolean(found.animated) };
   }
 
   #custom(emoji, text) {

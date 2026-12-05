@@ -10,6 +10,8 @@ import { EnvFileError } from "./env-file.js";
 import { BUCKET_MS } from "./journal.js";
 import { SCHEMA } from "./settings.js";
 import { SettingError } from "./settings-schema.js";
+import { ImageError, MAX_IMAGE_BYTES } from "../images.js";
+import { VAULT_IMAGE_BYTES, VaultError } from "../vault.js";
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "web");
 const COOKIE = "yabujin_panel";
@@ -118,7 +120,7 @@ function event(name, data) {
   return `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-export function createDashboard({ port, keyFile, logoFile, state, actions, journal, settings = null, previews = null, library = null, canRestart = false, onError = () => {} }) {
+export function createDashboard({ port, keyFile, logoFile, state, actions, journal, settings = null, previews = null, library = null, collect = null, images = null, accounts = null, vault = null, canRestart = false, onError = () => {} }) {
   const key = loadKey(keyFile);
   const session = createHmac("sha256", key).update("yabujin-dashboard-session").digest("base64url");
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
@@ -234,6 +236,10 @@ export function createDashboard({ port, keyFile, logoFile, state, actions, journ
   }
 
   function readBody(request, limit = MAX_BODY_BYTES) {
+    return readBytes(request, limit).then((buffer) => buffer.toString("utf8"));
+  }
+
+  function readBytes(request, limit) {
     return new Promise((resolve, reject) => {
       const declared = Number(request.headers["content-length"]);
       if (declared > limit) {
@@ -255,7 +261,7 @@ export function createDashboard({ port, keyFile, logoFile, state, actions, journ
         chunks.push(chunk);
       });
       request.once("end", () => {
-        if (!refused) resolve(Buffer.concat(chunks, size).toString("utf8"));
+        if (!refused) resolve(Buffer.concat(chunks, size));
       });
       request.once("error", reject);
     });
@@ -341,6 +347,109 @@ export function createDashboard({ port, keyFile, logoFile, state, actions, journ
     }
   }
 
+  function readCollect(response, name, params) {
+    try {
+      reply(response, 200, { ok: true, ...collect[name](params) });
+    } catch (error) {
+      if (error instanceof ActionError) return reply(response, 400, { ok: false, error: error.message });
+      onError(error);
+      reply(response, 500, { ok: false, error: "Base illisible, détail dans la console." });
+    }
+  }
+
+  async function listImages(response) {
+    try {
+      reply(response, 200, { ok: true, slots: await images.list(), maxBytes: MAX_IMAGE_BYTES });
+    } catch (error) {
+      onError(error);
+      reply(response, 500, { ok: false, error: "Images illisibles, détail dans la console." });
+    }
+  }
+
+  async function imagePreview(request, response, id) {
+    try {
+      const body = await images.preview(id);
+      response.writeHead(200, headers({ "content-type": "image/webp", "content-length": body.length, "cache-control": "no-store" }));
+      response.end(request.method === "HEAD" ? undefined : body);
+    } catch (error) {
+      if (error instanceof ImageError) return reply(response, 404, { ok: false, error: error.message });
+      onError(error);
+      reply(response, 500, { ok: false, error: "Aperçu indisponible." });
+    }
+  }
+
+  async function receiveImage(request, response, id) {
+    if (!sameOrigin(request)) return refuseBody(request, response, 403, "Requête refusée.");
+    if (!/^application\/octet-stream\b/i.test(String(request.headers["content-type"] ?? ""))) {
+      return refuseBody(request, response, 415, "Fichier attendu.");
+    }
+    let buffer;
+    try {
+      buffer = await readBytes(request, MAX_IMAGE_BYTES);
+    } catch (error) {
+      return refuseBody(request, response, error.status ?? 400, error.status === 413 ? `Image trop lourde : ${Math.round(MAX_IMAGE_BYTES / 1024 / 1024)} Mo au plus.` : "Envoi interrompu.");
+    }
+    try {
+      const saved = await images.save(id, buffer);
+      const note = saved.warnings.length ? ` (${saved.warnings.join(", ")})` : "";
+      reply(response, 200, { ok: true, saved, message: `${saved.label} remplacée : ${saved.width} × ${saved.height}${note}.` });
+    } catch (error) {
+      if (error instanceof ImageError) return reply(response, 400, { ok: false, error: error.message });
+      onError(error);
+      reply(response, 500, { ok: false, error: "Enregistrement impossible, détail dans la console." });
+    }
+  }
+
+  function readVault(response, name, params) {
+    try {
+      reply(response, 200, { ok: true, ...vault[name](params) });
+    } catch (error) {
+      if (error instanceof VaultError) return reply(response, 400, { ok: false, error: error.message });
+      onError(error);
+      reply(response, 500, { ok: false, error: "Coffre illisible, détail dans la console." });
+    }
+  }
+
+  async function serveVaultFile(request, response, ownerId, number, mini) {
+    const body = await vault.file(ownerId, Number(number), mini).catch((error) => {
+      onError(error);
+      return null;
+    });
+    if (!body) return reply(response, 404, { ok: false, error: "Image introuvable." });
+    response.writeHead(200, headers({ "content-type": "image/webp", "content-length": body.length, "cache-control": "private, max-age=86400" }));
+    response.end(request.method === "HEAD" ? undefined : body);
+  }
+
+  async function receiveVaultImage(request, response, params) {
+    if (!sameOrigin(request)) return refuseBody(request, response, 403, "Requête refusée.");
+    if (!/^application\/octet-stream\b/i.test(String(request.headers["content-type"] ?? ""))) {
+      return refuseBody(request, response, 415, "Fichier attendu.");
+    }
+    let caption = "";
+    let name = "image";
+    try {
+      caption = decodeURIComponent(String(request.headers["x-caption"] ?? ""));
+      name = decodeURIComponent(String(request.headers["x-file-name"] ?? "image")).slice(0, 60) || "image";
+    } catch {
+      return refuseBody(request, response, 400, "En-têtes illisibles.");
+    }
+    let buffer;
+    try {
+      buffer = await readBytes(request, VAULT_IMAGE_BYTES);
+    } catch (error) {
+      return refuseBody(request, response, error.status ?? 400, error.status === 413 ? "Image trop lourde : 10 Mo au plus." : "Envoi interrompu.");
+    }
+    try {
+      const result = await vault.upload(buffer, { category: params.get("category"), caption, name });
+      if (!result.added.length) return reply(response, 400, { ok: false, error: result.skipped.map((entry) => entry.reason).join(", ") || "Rien rangé." });
+      reply(response, 200, { ok: true, added: result.added.map(({ file, mini, ...item }) => item), message: `${name} rangée dans « ${result.category} » (n°${result.added[0].number}).` });
+    } catch (error) {
+      if (error instanceof VaultError) return reply(response, 400, { ok: false, error: error.message });
+      onError(error);
+      reply(response, 500, { ok: false, error: "Rangement impossible, détail dans la console." });
+    }
+  }
+
   async function settingsState() {
     return { ok: true, schema: SCHEMA, canRestart, ...await settings.read() };
   }
@@ -412,6 +521,30 @@ export function createDashboard({ port, keyFile, logoFile, state, actions, journ
         }
       }
     }
+    const collectRoute = /^\/api\/collect\/(search|person|recent|stats)$/.exec(route);
+    if (collect && collectRoute) {
+      if (!reading) return reply(response, 405, { ok: false, error: "Méthode refusée." });
+      return readCollect(response, collectRoute[1], url.searchParams);
+    }
+    if (vault && route.startsWith("/api/vault/")) {
+      const listing = /^\/api\/vault\/(vaults|items)$/.exec(route);
+      if (listing && reading) return readVault(response, listing[1], url.searchParams);
+      const picture = /^\/api\/vault\/file\/(\d{15,21})\/(\d{1,7})(\/mini)?$/.exec(route);
+      if (picture && reading) return serveVaultFile(request, response, picture[1], picture[2], Boolean(picture[3]));
+      if (route === "/api/vault/upload" && request.method === "POST") return receiveVaultImage(request, response, url.searchParams);
+      return reply(response, listing || picture || route === "/api/vault/upload" ? 405 : 404, { ok: false, error: listing || picture ? "Méthode refusée." : "Introuvable." });
+    }
+    if (accounts && route === "/api/accounts") {
+      if (!reading) return reply(response, 405, { ok: false, error: "Méthode refusée." });
+      return reply(response, 200, { ok: true, accounts: accounts.list(), sync: accounts.syncState(), fields: accounts.fields });
+    }
+    if (images) {
+      if (route === "/api/images" && reading) return listImages(response);
+      const imageRoute = /^\/api\/images\/([a-z]{2,20})(\/apercu)?$/.exec(route);
+      if (imageRoute && imageRoute[2] && reading) return imagePreview(request, response, imageRoute[1]);
+      if (imageRoute && !imageRoute[2] && request.method === "POST") return receiveImage(request, response, imageRoute[1]);
+      if (imageRoute || route === "/api/images") return reply(response, 405, { ok: false, error: "Méthode refusée." });
+    }
     if (library && route === "/api/library" && request.method === "GET") return listLibrary(response);
     if (library && route === "/api/upload" && request.method === "POST") return receiveUpload(request, response);
     if (route === "/api/action" && request.method === "POST") return runAction(request, response);
@@ -448,6 +581,9 @@ export function createDashboard({ port, keyFile, logoFile, state, actions, journ
         if (clients.size) broadcast(event("entry", entry));
       });
       return this.url;
+    },
+    async reloadAssets() {
+      if (server) assets = await loadAssets(logoFile);
     },
     async stop() {
       unsubscribe?.();
