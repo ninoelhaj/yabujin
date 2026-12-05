@@ -39,6 +39,8 @@ import { vaultCommands } from "./commands/vault.js";
 import { pictureCommands } from "./commands/pictures.js";
 import { utilityCommands } from "./commands/utilities.js";
 import { networkCommands, whoisCommand } from "./commands/network.js";
+import { encodingCommands } from "./commands/encoding.js";
+import { linkCommands } from "./commands/links.js";
 import { Vault } from "./vault.js";
 import { lockdownOn, waitForMullvad, watchMullvad } from "./vpn.js";
 import { AccessControl } from "./security/access.js";
@@ -46,6 +48,7 @@ import { SpamGuard } from "./security/guard.js";
 import { warmAnimations } from "./ui/animate.js";
 import { PROFILE_THEMES, STILL_THEMES } from "./ui/cards.js";
 import { closeLaque, laqueAvailable, reloadLaque, warmLaque } from "./ui/laque/engine.js";
+import { closeVerre } from "./ui/verre-noir/engine.js";
 import { loadPage, pageReady } from "./ui/page-card.js";
 import { OwnerConsole } from "./ui/console.js";
 import { createWorker } from "./worker.js";
@@ -191,7 +194,7 @@ const guard = new SpamGuard(config.spam);
 const tiktok = new TikTokCatalog({ db, sources: config.tiktok.sources, maxSeconds: config.tiktok.maxSeconds, newsSeconds: config.tiktok.newsSeconds, perProfile: config.tiktok.perProfile });
 const vault = config.vault.enabled ? new Vault({ db, dir: config.vault.dir, maxItems: config.vault.maxItems, maxMegabytes: config.vault.maxMegabytes, bannedWords: config.vault.bannedWords, onError: (error) => rescue("coffre", error) }) : null;
 const shared = { config, resolver, tiktok, access, guard, names, usage, vault, screen, fleet, report: (kind, error) => rescue(kind, error) };
-const route = createRouter(shared, [...playbackCommands, ...nameCommands, ...pictureCommands, ...utilityCommands, ...networkCommands, whoisCommand(nameCommands.find((command) => command.names.includes("info"))), ...adminCommands, ...vaultCommands]);
+const route = createRouter(shared, [...playbackCommands, ...nameCommands, ...pictureCommands, ...utilityCommands, ...networkCommands, ...encodingCommands, ...linkCommands, whoisCommand(nameCommands.find((command) => command.names.includes("info"))), ...adminCommands, ...vaultCommands]);
 
 if (config.replyStyle === "image" && config.replyTheme === "laque") {
   const warming = Date.now();
@@ -275,6 +278,7 @@ async function shutdown(code = 0) {
   try {
     resolver.stop();
     closeLaque();
+    closeVerre();
     await Promise.race([
       Promise.allSettled([dashboard?.stop(), ...fleet.workers.map((worker) => worker.stop()), access.flush()]),
       new Promise((resolve) => setTimeout(resolve, SHUTDOWN_WAIT_MS)),

@@ -232,3 +232,9 @@ export function whoisCommand(fallback) {
     },
   };
 }
+
+export async function registeredAt(domain) {
+  const data = await rdap("domain", domain);
+  const time = Date.parse(data?.events?.find((event) => event?.eventAction === "registration")?.eventDate ?? "");
+  return Number.isFinite(time) ? time : null;
+}

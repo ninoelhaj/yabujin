@@ -1,3 +1,5 @@
+import { scopedCard } from "./verre-noir/scope.js";
+
 const ALLOWED_MENTIONS = () => ({ parse: [], repliedUser: false });
 const BLOCKED_CODES = new Set([50013, 50001, 40005]);
 const DM_CLOSED_CODES = new Set([50007]);
@@ -125,11 +127,12 @@ export class Messenger {
   }
 
   async #compose(payload, files) {
-    const { card, caption } = normalize(payload);
+    const { card: original, caption } = normalize(payload);
     const attachments = files.map((file, index) => (file?.attachment ? file : { attachment: file, name: `image-${index + 1}.webp` }));
     const text = this.#textOf(payload);
     const plain = outgoing(text);
-    if (this.#style === "image" && card && this.#render) {
+    const card = this.#style === "image" ? scopedCard(original, text, attachments) : original;
+    if (this.#style === "image" && card && this.#render && attachments.length < 10) {
       try {
         const image = await this.#render(card);
         return { rich: outgoing(caption, [{ attachment: image, name: `yabujin.${imageExtension(image)}` }, ...attachments]), plain };

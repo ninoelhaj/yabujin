@@ -124,10 +124,12 @@ describe("rôles et serveur", () => {
     await command(utilityCommands, "serveur").run(ctx);
     const card = replies[0].card;
     assert.equal(card.title, "Salon Laque");
-    assert.deepEqual(Object.fromEntries(card.fields).Membres, "1234");
-    assert.equal(Object.fromEntries(card.fields).Boosts, "7 · niveau 2");
-    assert.equal(Object.fromEntries(card.fields).Rôles, "2");
-    assert.equal(Object.fromEntries(card.fields).Propriétaire, "Le Patron");
+    const rows = Object.fromEntries(card.sections[0].rows.map((row) => [row.badge, row.text]));
+    assert.equal(rows.Membres, "1234");
+    assert.equal(rows.Boosts, "7 · niveau 2");
+    assert.equal(rows.Rôles, "2");
+    assert.equal(rows.Propriétaire, "Le Patron");
+    assert.equal(rows.Description, "Le QG");
     assert.doesNotMatch(replies[0].text, /https?:|discord\.gg/);
   });
 });
@@ -214,7 +216,7 @@ describe("outils réseau", () => {
     });
     const { ctx, replies } = fakeContext({ args: "1.1.1.1" });
     await command(networkCommands, "ip").run(ctx);
-    const fields = Object.fromEntries(replies[0].card.fields);
+    const fields = Object.fromEntries(replies[0].card.sections[0].rows.filter((row) => row.badge !== "·").map((row) => [row.badge, row.text.replace(/`/g, "")]));
     assert.equal(fields.Bloc, "1.1.1.0/24");
     assert.equal(fields["Pays d'enregistrement"], "AU");
     assert.ok(requested.includes("https://data.iana.org/rdap/ipv4.json"));

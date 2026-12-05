@@ -5,9 +5,10 @@ import { renderProfileCard } from "./profile-card.js";
 import { renderRetroCard } from "./retro-card.js";
 import { themeOf } from "./themes.js";
 import { renderLaqueCard } from "./laque/engine.js";
+import { renderVerreCard } from "./verre-noir/engine.js";
 import { renderRougeCard } from "./rouge-card.js";
 
-export const STILL_THEMES = new Set(["retro", "rouge", "laque"]);
+export const STILL_THEMES = new Set(["retro", "rouge", "laque", "verre-noir"]);
 export const PROFILE_THEMES = new Set(["profil", "rouge"]);
 
 const WIDTH = 880;
@@ -324,6 +325,7 @@ async function terminalLayout(card, context, theme) {
 }
 
 export async function renderCard(card, context) {
+  if (context.theme === "verre-noir") return renderVerreCard(card, context);
   if (context.theme === "laque") {
     try {
       return await renderLaqueCard(card, context, { animated: context.animate !== false });

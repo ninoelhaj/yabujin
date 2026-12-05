@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.13-b3122b?style=flat-square&logo=nodedotjs&logoColor=white&labelColor=5c0614" alt="Node 22.13 ou plus">
   <img src="https://img.shields.io/badge/discord-selfbot-b3122b?style=flat-square&logo=discord&logoColor=white&labelColor=5c0614" alt="selfbot Discord">
   <img src="https://img.shields.io/badge/plateforme-windows-b3122b?style=flat-square&labelColor=5c0614" alt="Windows">
-  <img src="https://img.shields.io/badge/tests-525%20OK-b3122b?style=flat-square&labelColor=5c0614" alt="525 tests">
+  <img src="https://img.shields.io/badge/tests-549%20OK-b3122b?style=flat-square&labelColor=5c0614" alt="549 tests">
   <a href="https://github.com/ninoelhaj"><img src="https://img.shields.io/badge/sk8rt-profil-b3122b?style=flat-square&logo=github&logoColor=white&labelColor=5c0614" alt="Profil"></a>
 </p>
 
@@ -346,6 +346,16 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 | `yabujin whois exemple.fr` · `yabujin whois 1.1.1.1` | Registre public (RDAP) : pour un domaine, bureau d'enregistrement, dates, statut et serveurs DNS ; pour une IP, comme `ip`. Un pseudo ou une mention donne la fiche Discord comme avant |
 | `yabujin dns exemple.fr` | Enregistrements A, AAAA, CNAME, MX, NS et TXT |
 | `yabujin ip 1.1.1.1` | Réseau, organisation, bloc d'adresses, pays d'enregistrement et nom inverse. Les adresses privées sont refusées |
+| `yabujin url <lien>` | **Vérifie un lien suspect sans l'ouvrir** (`lien`, `scan`) : liens de traçage d'IP connus (grabify, iplogger…), raccourcisseurs, faux sites qui imitent Discord, Steam, PayPal… (même avec des chiffres ou des lettres d'autres alphabets), @ piégé, adresse IP, extensions à risque, mots d'appât (nitro, gift…) et âge du site lu au registre. Verdict : dangereux, suspect ou rien de louche vu. Le bot n'interroge que le registre officiel, jamais le site, donc ton IP ne part pas chez le piégeur |
+| `yabujin invite <lien>` | Le serveur derrière une invitation Discord (nom, date de création, membres et en ligne, salon d'arrivée, expiration), **sans le rejoindre** |
+| `yabujin snowflake <id>` | Date exacte de création de n'importe quel ID Discord (compte, serveur, salon, message, rôle), avec son type si le compte le connaît (`sf`) |
+| `yabujin decode <texte>` | **Décode tout seul** base64, hexadécimal, binaire, adresse encodée ou morse, même en plusieurs couches, et dit lesquelles (`dec`, `auto`) |
+| `yabujin b64` · `hex` · `bin` · `urlenc` · `morse` · `rot13` | Encoder un texte. Pour décoder : `b64d`, `hexd`, `bind`, `urldec`, `morsed` (ROT13 se décode avec ROT13) |
+| `yabujin cesar 3 <texte>` · `yabujin cesar <texte>` | Chiffre de César avec un décalage, ou les 25 décalages d'un coup pour le casser |
+| `yabujin vrai <texte>` | **Démasque** un texte piégé : polices fantaisie, petites capitales, caractères invisibles et zalgo remis en lettres normales (les accents restent) |
+| `yabujin unicode <texte>` · `yabujin ascii <texte>` | Chaque caractère avec son code et son alphabet : repère un « а » cyrillique caché dans un mot latin |
+| `yabujin hash <texte>` | Empreintes MD5, SHA-1, SHA-256 et SHA-512 |
+| `yabujin qr <texte>` | QR code en image PNG (900 caractères au plus) |
 | En réponse à un message | `info`, `prevnames`, `pp`, `banniere`, `id` et `roles` sans @user visent **la personne à qui tu réponds** (jamais le bot lui-même) |
 
 **Coffre-fort** (owners et membres, chacun le sien ; `vault`, `coffre` ou `cf`). `vault` se tape aussi **sans le préfixe** : `vault add mon texte` suffit. Pour éviter les faux départs dans une conversation, ça ne marche que si le mot suivant est une vraie commande du coffre (`add`, `cherche`, `supprime`…), un numéro, une mention ou rien du tout : « vault c'est trop bien » est ignoré. Les gens hors whitelist sont ignorés sans bruit dans la console.
@@ -545,6 +555,7 @@ Le thème se choisit avec `REPLY_THEME` :
 
 | Thème | Style |
 |---|---|
+| `verre-noir` | Affiches et verre fumé : chaque commande a sa propre affiche rouge et noire en fond (`assets/verre-noir/<commande>.webp`, fondue sur les bords), un grand titre blanc en Clash Display, des blocs en verre fumé pour la lecture (onde et durée), les stats, les tableaux et les résultats des outils, la fiche de profil avec son graphe de relations, et le guide des commandes rangé par famille (un membre ne voit pas les commandes owner). Toutes les réponses des commandes deviennent des images, même `pp`, `banniere`, `qr`, `emoji` et `couleur`. Image WebP de 1 280 px de large, aussi haute que le contenu. |
 | `retro` | Lecteur rétro en métal brossé avec écran bordeaux, onglets par famille de commandes et progression de la file. Cartes WebP statiques. |
 | `laque` (défaut) | Le style du dashboard : laque noire, or et cartes rouges. Chaque carte a un grand bandeau noir avec un titre en serif doré, ton image (grues ou prunier, ou la vraie pochette du son) coupée en diagonale par un filet d'or et YABUJIN écrit à la verticale en or, puis des cartes rouges ou noires à liseré vif (Clash Display, Satoshi). Des pétales rouges bordés d'or tombent et une poussière dorée scintille : la carte part en **WebP animé** (36 images, boucle de 4 s, 1500×955, 2 à 3 Mo, environ 5 s de calcul pour une grande carte, 0,3 s pour un bandeau). Avec `REPLY_ANIMATION=off`, elle part en PNG fixe transparent (0,7 s). Voir « Thème laque » plus bas. |
 | `rouge` | Cartes paysage noires et rouges qui remplissent le cadre Discord (format 550×350 de l'aperçu Discord, dessinées en 2400×1528). Panneaux arrondis à liseré rouge vif, dégradés rouge et noir, grain fin, photos virées au rouge, tableaux numérotés `#1 #2`, lignes de stats, texte vertical et icône ≡. Titres en Clash Display, textes en Satoshi. Cartes WebP statiques. |
@@ -607,6 +618,8 @@ Une carte se dessine en 10 à 150 ms et pèse 3 à 70 Ko (WebP). Si le dessin é
 | Personne bloquée par le compte, ou le compte lui-même | Réponse en texte, sans MP ni demande |
 | Pas le droit d'écrire du tout | Rien n'est envoyé, l'erreur s'affiche dans la console |
 
+Tous les outils de texte (`decode`, `b64d`, `vrai`…) affichent leur résultat dans un **bloc de code** : un lien décodé n'y est pas cliquable et une mention (`@everyone`) n'y notifie personne, même si le texte caché en contenait.
+
 `pp` et `banniere` suivent les mêmes règles. Elles n'écrivent **jamais de lien** : l'image est téléchargée depuis le CDN de Discord (et seulement de là, avec un délai et 8 Mo au plus), puis envoyée comme fichier. Le texte d'accompagnement ne contient que le nom, sans mention ni adresse. Dans un serveur où poster un lien fait bannir, la réponse ne risque donc rien, et dans un salon sans images elle part en MP comme une carte.
 
 Sécurités :
@@ -617,6 +630,8 @@ Sécurités :
 - Les cartes en MP restent au moins 60 s avant de s'effacer.
 
 Le compte n'accepte jamais une demande d'ami tout seul : c'est à un owner de le faire.
+
+**Thème verre noir (`REPLY_THEME=verre-noir`).** Même moteur que le thème laque (Edge ou Chrome invisible, sans aucun accès réseau, textes posés en texte et jamais en HTML). Les affiches de `assets/verre-noir/` sont gardées hors du dépôt public (certaines reprennent des œuvres existantes) : sans elles, les cartes s'affichent sans affiche. Une analyse dont le résultat est rouge (lien dangereux) garde son vrai titre : seules les vraies erreurs sont titrées « Commande refusée ».
 
 **Thème laque (par défaut, `REPLY_THEME=laque`).** Les cartes sont dessinées en HTML, avec le même CSS que le dashboard, par un Edge (ou Chrome) invisible que le bot garde ouvert. Rien à installer : Edge est fourni avec Windows.
 - **Sûr** : le navigateur n'a aucun accès réseau (toutes les adresses sont bloquées), les images (pochettes, avatars, icônes de serveur) sont téléchargées par le bot avec ses protections habituelles puis données à la page, et tous les textes venus de Discord sont posés comme du texte, jamais comme du HTML. Le seul HTML injecté vient des icônes du bot.
@@ -860,7 +875,7 @@ Les tokens donnent un accès complet aux comptes : ne les partage jamais et gard
 | `PRESENCE_EMOJI` | `:emojiyabujin:` | Emoji devant le statut perso : un emoji normal, ou un emoji de serveur `:nom:` (cherché dans les serveurs du compte) ou `<:nom:id>` (Nitro obligatoire, sinon retour au 🩸) |
 | `PRESENCE_APP_ID` | vide | Identifiant d'une application Discord « Yabujin » : pochettes et bouton dans la présence |
 | `REPLY_ANIMATION` | `readme` | `readme` : chaque réponse est la page du README animée. `mille-pattes` : cartes du thème avec le mille-pattes au Draco. `off` : cartes fixes |
-| `REPLY_THEME` | `laque` | Thème des cartes : `laque` (style du dashboard, animé), `rouge`, `profil`, `retro`, `givre`, `givre-simple`, `terminal`, `neon`, `polaris`, `aurore`, `blizzard`, `minuit`, `cristal`, `sang` |
+| `REPLY_THEME` | `laque` | Thème des cartes : `verre-noir` (affiches et verre fumé, tout en images), `laque` (style du dashboard, animé), `rouge`, `profil`, `retro`, `givre`, `givre-simple`, `terminal`, `neon`, `polaris`, `aurore`, `blizzard`, `minuit`, `cristal`, `sang` |
 | `DELETE_COMMANDS` | `true` | Efface les commandes |
 | `REPLY_TTL_SECONDS` | `12` | Durée de vie des réponses |
 | `ERROR_TTL_SECONDS` | `8` | Durée de vie des erreurs |
@@ -911,7 +926,7 @@ Les tokens donnent un accès complet aux comptes : ne les partage jamais et gard
 npm test
 ```
 
-525 tests en 22 s environ, sans Discord, sans toucher au vrai `.env` ni à `data/` : chaque test travaille dans un dossier temporaire et une base SQLite jetable.
+549 tests en 23 s environ, sans Discord, sans toucher au vrai `.env` ni à `data/` : chaque test travaille dans un dossier temporaire et une base SQLite jetable.
 
 | Fichier | Ce qui est vérifié |
 |---|---|
@@ -930,6 +945,7 @@ npm test
 | `player.test.js` | Salon vocal plein ou interdit : refus immédiat, sans attendre le délai de connexion de Discord |
 | `crossfade.test.js` | Vrai lecteur, vraie librairie et vrai ffmpeg sur un faux salon vocal : la musique suivante prend la main au moment exact du fondu, sans trou dans le son, sans trame de silence, caméra jamais coupée |
 | `vault.test.js` | Coffre-fort : textes et images rangés par catégorie, doublons refusés, faux fichiers, SVG et images minuscules refusés, métadonnées retirées, GIF gardé animé, mots interdits même déguisés, quotas des membres et pas des owners, verrous membre et owner, numéros jamais réutilisés, fichiers effacés avec l'objet, filtres et recherche, ajouts simultanés. Commande : `vault` sans préfixe seulement avec une vraie sous-commande, un numéro ou une mention, `vault add` qui reconnaît seul un texte (« Textes ») ou des images (« Images »), `#catégorie` facultative, aide si rien n'est donné, texte sur plusieurs lignes, catégorie entre guillemets, réponse en MP (même pour une erreur en cours de route), coffre d'un autre fermé aux membres, pièces jointes hors Discord refusées avec la raison, rangement sans « ajoute », catégorie et objet ouverts par leur nom ou numéro, faute de frappe repérée, texte du message auquel on répond, aide quand le coffre est vide. Place : 1 Go par défaut, envoi trop lourd refusé avec la place, message « contacte Pawel » plein ou presque, place agrandie par un owner ou Pawel et refusée aux membres, tailles en Go, Mo et To. Corbeille : supprimer, restaurer, vider, numéros jamais réutilisés, fichier gardé quand une image revient, ménage après 30 jours et à l'heure des objets éphémères, corbeille la plus ancienne libérée quand la place manque. Partage en MP seulement à quelqu'un qui utilise le bot. Export .zip en MP avec sommaire (pas depuis le compte du bot), d'une seule catégorie, catégorie vide refusée, catégorie nommée comme un périphérique Windows (« Aux », « Con »…) extractible. MP fermés : avis dans le salon sans rien du coffre, et l'export n'est pas bloqué 10 minutes pour rien. Panneau : session, en-tête obligatoire pour l'envoi, aucun nom de fichier exposé, chemin piégé, actions, téléchargement .zip du coffre ou d'une catégorie |
+| `encoding.test.js` | Base64, hexadécimal et binaire aller-retour avec accents, entrées invalides refusées, morse, ROT13, César, encodage d'adresse, décodage automatique en plusieurs couches, démasquage (polices, petites capitales, invisibles, zalgo) sans perdre les accents, écritures mélangées, empreintes connues, résultat toujours en bloc de code, `url` qui repère traçage d'IP, raccourcis, faux sites, @ piégé et punycode sans jamais ouvrir le lien, aucun faux positif sur les vrais sites, âge du site, `invite` sans rejoindre, `snowflake`, QR code PNG |
 | `tools.test.js` | `couleur` (codes à 3 ou 6 chiffres, nom le plus proche, carré PNG), `id`/`age` pour soi ou la personne à qui on répond, `roles` triés sans @everyone, `serveur` sans lien, `emoji` depuis le CDN de Discord, domaines et IP reconnus sans confondre un pseudo, registre trouvé dans l'annuaire officiel de l'IANA (bloc le plus précis), propriétaire d'un domaine jamais affiché, aucune ville ni position pour une IP, adresses privées refusées sans requête, `whois` qui choisit seul entre registre et fiche Discord |
 | `vpn.test.js` | État de Mullvad lu sans jamais garder l'IP réelle, repli sur le site de Mullvad sans la commande, attente avant le démarrage avec rappels, aucune attente si déjà connecté, alerte une seule fois quand le VPN se coupe puis revient, blocage du trafic sans VPN lu |
 | `pictures.test.js` | `pp` et `banniere` : image envoyée en fichier sans aucun lien dans le texte, personne à qui on répond, photo propre au serveur, image hors du CDN de Discord jamais téléchargée, argument invalide, bannière lue dans le profil, auteur du message retrouvé même s'il n'est pas en cache, jamais le bot |
@@ -953,6 +969,7 @@ npm test
 | `presence.test.js` | Emoji du statut : `:emojiyabujin:` par défaut et retrouvé dans les serveurs du compte, 🩸 si introuvable ou sans Nitro, emoji normal accepté, emoji de serveur `<:nom:id>` (animé ou non) lu, texte ou code mal écrit refusé, même validation dans les réglages |
 | `relations.test.js` | Pseudos piégés (invisibles, inversions de sens, zalgo, caractères géants, noms trop longs) et graphe de relations : variantes d'un nom regroupées et rangées par date, aucun serveur à l'identifiant douteux, jamais relié à soi-même, ami au même pseudo non dupliqué, tag de clan posé sur le bon serveur |
 | `console.test.js` | Console d'owner : aucune ligne plus large que la fenêtre (60, 78, 120, 200 colonnes), bandeau en cadre fermé aux lignes de même largeur, bandeau d'une ligne en fenêtre étroite, aucun code couleur hors terminal, lien du dashboard intact, caractères de contrôle neutralisés |
+| `verre.test.js` | Thème verre noir : carte laissée telle quelle hors d'une commande, commande d'origine transmise à la carte, image seule de `pp` mise en carte, chaque commande lancée dans sa portée par le routeur, aide d'un membre sans les commandes owner, HTML réservé aux icônes, aucun lien ouvert, « Commande refusée » réservé aux vraies erreurs, une affiche par commande annoncée, rendu réel en WebP de 1 280 px |
 | `laque.test.js` | Thème laque : Markdown découpé en morceaux sûrs (mentions, gras, code, balises HTML laissées en texte), bonne mise en page pour chaque carte, mentions résolues dans les titres, HTML injecté réservé aux icônes, vraie carte fixe en PNG transparent et vraie notification animée (sauté si Edge et Chrome sont absents) |
 | `petals.test.js` | Décor du dashboard : pétales qui tombent et poussière dorée qui monte, en quantité mesurée, rien qui bouge quand Windows demande moins d'animations, nettoyage |
 
@@ -1067,6 +1084,11 @@ src/
     playback.js         play, video, tiktok, quran, tiktoklive, skip, queue, vol, join, help
     admin.js            stop, wl, unwl, bl, unbl, clean, status
     names.js            prevnames, info (fiche et recherche), delnames
+    encoding.js         outils de texte : encodages, décodage automatique, démasquage, empreintes
+    links.js            url sans visite, invitations, snowflake, QR code
+    network.js          whois, dns, ip par l'annuaire officiel de l'IANA
+    pictures.js         pp et bannière en fichier, sans lien
+    utilities.js        id, roles, serveur, emoji, couleur
     vault.js            coffre : ajoute, liste, cherche, voir, supprime, verrou, corbeille, partage, export, réponses en MP
   security/
     access.js           owners, whitelist, blacklist
@@ -1107,6 +1129,8 @@ src/
     display-kerning.js  crénage à la main de Clash Display pour les titres
     laque/              thème laque : browser.js (Edge invisible piloté en local, sans réseau), page.html, page.css,
                         page.js (mises en page et pétales), engine.js (données, images, capture, WebP animé)
+    verre-noir/         thème verre noir : engine.js (rendu par le même Edge invisible), page.js et page.css (mise en page),
+                        catalog.js (guide des commandes, affiches), scope.js (commande en cours transmise à la carte)
     rouge-icons.js      icônes vectorielles du thème rouge et leur choix par commande, libellé ou bandeau
     retro-card.js       thème retro : lecteur en métal brossé
     profile-card.js     thème profil : bannière, avatar, dégradé du compte

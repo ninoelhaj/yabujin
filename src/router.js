@@ -1,4 +1,5 @@
 import { view } from "./ui/views.js";
+import { visualCommand } from "./ui/verre-noir/scope.js";
 
 const HOUR = 3_600_000;
 
@@ -165,7 +166,12 @@ export function createRouter(app, commands) {
         .catch(() => {});
     }, TYPING_AFTER_MS);
     try {
-      await command.run(ctx);
+      if (config.replyTheme === "verre-noir" && config.replyStyle === "image") {
+        const available = command.names[0] === "help" ? commands.filter((item) => !item.owner || isOwner).map((item) => item.names[0]) : undefined;
+        await visualCommand.run({ name: command.names[0], available }, () => command.run(ctx));
+      } else {
+        await command.run(ctx);
+      }
     } catch (error) {
       if (isInternal(error)) {
         app.report?.("commande", error);

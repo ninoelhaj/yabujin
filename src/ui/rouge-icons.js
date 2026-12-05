@@ -91,6 +91,8 @@ const COMMAND_GLYPHS = Object.freeze({
   coffre: "lock", cf: "lock", vault: "lock",
   serveur: "server", server: "server", si: "server", serverinfo: "server", roles: "tag", "rôles": "tag", id: "hash", age: "calendar", "âge": "calendar",
   emoji: "image", emote: "image", jumbo: "image", couleur: "sparkle", color: "sparkle", colour: "sparkle", col: "sparkle",
+  decode: "search", dec: "search", auto: "search", b64: "hash", base64: "hash", b64d: "hash", hex: "hash", hexd: "hash", bin: "hash", bind: "hash", morse: "hash", morsed: "hash", rot13: "hash", cesar: "hash", ascii: "hash", unicode: "search", urlenc: "hash", urldec: "hash",
+  vrai: "eraser", demasque: "eraser", hash: "hash", url: "shield", lien: "shield", scan: "shield", invite: "link", inv: "link", snowflake: "clock", sf: "clock", qr: "image", qrcode: "image",
   whois: "search", dns: "server", ip: "server", domaine: "search", domain: "search", rdap: "search",
   pp: "image", avatar: "image", av: "image", pfp: "image", banniere: "image", "bannière": "image", banner: "image", bn: "image",
 });

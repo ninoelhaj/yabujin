@@ -66,7 +66,7 @@ export const config = Object.freeze({
   allowPrivateCalls: flag(env.ALLOW_PRIVATE_CALLS, true),
   replyStyle: oneOf(env.REPLY_STYLE, ["image", "text"], "image"),
   replyAnimation: oneOf(env.REPLY_ANIMATION, ["readme", "mille-pattes", "off"], "readme"),
-  replyTheme: oneOf(env.REPLY_THEME, ["laque", "rouge", "profil", "retro", "givre", "givre-simple", "terminal", "neon", "polaris", "aurore", "blizzard", "minuit", "cristal", "sang"], "laque"),
+  replyTheme: oneOf(env.REPLY_THEME, ["verre-noir", "laque", "rouge", "profil", "retro", "givre", "givre-simple", "terminal", "neon", "polaris", "aurore", "blizzard", "minuit", "cristal", "sang"], "laque"),
   dataDir: path.join(ROOT, "data"),
   profileDir: path.join(ROOT, "data", "profile"),
   databaseFile: path.join(ROOT, "data", "yabujin.db"),

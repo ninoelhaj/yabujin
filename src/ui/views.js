@@ -258,6 +258,24 @@ function vaultRoom(usage, unlimited) {
   return `${sizeLabel(usage.bytes)} sur ${sizeLabel(usage.maxBytes)} (${percent} %)`;
 }
 
+const TOOL_CHUNK = 92;
+const TOOL_ROWS = 12;
+
+function toolPieces(value, width) {
+  const pieces = [];
+  for (const line of value.split(/\r?\n/)) {
+    let rest = line;
+    while (rest.length > width) {
+      const space = rest.lastIndexOf(" ", width);
+      const cut = space > width * 0.6 ? space : width;
+      pieces.push(rest.slice(0, cut).trimEnd());
+      rest = rest.slice(cut).trimStart();
+    }
+    pieces.push(rest);
+  }
+  return pieces.length ? pieces : [""];
+}
+
 function reply(text, card, caption = null) {
   return { text, card, caption };
 }
@@ -442,6 +460,14 @@ export const view = {
       ["vault cherche <mots> · vault supprime <n°>", "retrouver, effacer (corbeille 30 jours)"],
       ["vault aide", "le mode d'emploi complet"],
     ];
+    const tools = [
+      ["url <lien>", "vérifie un lien suspect sans l'ouvrir (IP grabber, faux Discord ou Steam)"],
+      ["invite <lien> · snowflake <id>", "serveur derrière une invitation, date d'un ID Discord"],
+      ["decode <texte>", "décode tout seul base64, hex, binaire, morse… même en plusieurs couches"],
+      ["b64 · hex · bin · morse · rot13 · cesar", "encoder (b64d, hexd, bind, morsed pour décoder)"],
+      ["vrai <texte> · unicode <texte>", "démasque les lettres déguisées, détail de chaque caractère"],
+      ["hash <texte> · qr <texte>", "empreintes MD5 et SHA, QR code en image"],
+    ];
     const owner = [
       ["stop", "tout arrêter et quitter le vocal"],
       ["wl @user · unwl @user", "whitelist (wl seul : liste)"],
@@ -452,14 +478,14 @@ export const view = {
       ["clean · status", "ménage, état du bot"],
     ];
     const line = ([name, description]) => `${ink.blood(`${prefix}${name}`.padEnd(36))}${ink.bone(description)}`;
-    const body = [ink.gold("MUSIQUE"), ...music.map(line), ink.gold("PROFILS"), ...profiles.map(line), ink.gold("COFFRE"), ...vault.map(line)];
+    const body = [ink.gold("MUSIQUE"), ...music.map(line), ink.gold("PROFILS"), ...profiles.map(line), ink.gold("COFFRE"), ...vault.map(line), ink.gold("OUTILS"), ...tools.map(line)];
     if (isOwner) {
       body.push(ink.gold("OWNER"), ...owner.map(line));
     }
     const sources = "youtube · soundcloud · spotify · apple music · deezer · +1\u202f800 sites";
     const text = plate({ name: "Commandes", title: TAGLINE, label: sources, body, status: "serveurs · appels de groupe · mp" });
     const rows = (list) => list.map(([name, description]) => ({ command: `${prefix}${name}`, description }));
-    const sections = [{ heading: "Musique", rows: rows(music) }, { heading: "Profils", rows: rows(profiles) }, { heading: "Coffre", rows: rows(vault) }];
+    const sections = [{ heading: "Musique", rows: rows(music) }, { heading: "Profils", rows: rows(profiles) }, { heading: "Coffre", rows: rows(vault) }, { heading: "Outils", rows: rows(tools) }];
     if (isOwner) {
       sections.push({ heading: "Owner", rows: rows(owner) });
     }
@@ -670,31 +696,18 @@ export const view = {
   },
 
   serverInfo(server) {
-    const title = clean(server.name, 60);
-    const chips = [plural(server.members, "membre"), server.boosts ? `${plural(server.boosts, "boost")} · niveau ${server.tier}` : "aucun boost"];
-    const subtitle = `créé le ${dayLabel(server.createdAt)} · ${ageLabel(server.createdAt)}`;
-    const fields = [
-      ["Membres", String(server.members)],
-      ["Salons", String(server.channels)],
-      ["Rôles", String(server.roles)],
-      ["Emojis", String(server.emojis)],
-      ["Boosts", server.boosts ? `${server.boosts} · niveau ${server.tier}` : "aucun"],
-      ["Créé le", dayLabel(server.createdAt)],
-      ["Propriétaire", server.ownerName ? clean(server.ownerName, 40) : "inconnu"],
-      ["ID", server.id],
+    const rows = [
+      { label: "Membres", value: String(server.members) },
+      { label: "Salons", value: String(server.channels) },
+      { label: "Rôles", value: String(server.roles) },
+      { label: "Emojis", value: String(server.emojis) },
+      { label: "Boosts", value: server.boosts ? `${server.boosts} · niveau ${server.tier}` : "aucun" },
+      { label: "Créé le", value: `${dayLabel(server.createdAt)} · il y a ${ageLabel(server.createdAt)}` },
+      { label: "Propriétaire", value: server.ownerName ?? "inconnu" },
+      { label: "ID", value: server.id, mono: true },
     ];
-    const body = fields.map(([label, value]) => `${label} : ${value}`);
-    if (server.description) body.push(clean(server.description, 160));
-    const text = plate({ name: "Serveur", title, label: subtitle, body, chips });
-    return reply(text, {
-      kicker: "Serveur",
-      command: "serveur",
-      title,
-      subtitle,
-      chips,
-      fields,
-      lead: server.description ? clean(server.description, 200) : null,
-    });
+    if (server.description) rows.push({ label: "Description", value: server.description });
+    return view.toolCard({ kicker: "Serveur", command: "serveur", title: server.name, subtitle: `${plural(server.members, "membre")} · créé le ${dayLabel(server.createdAt)}`, rows });
   },
 
   memberRoles({ name, roles, joinedAt }) {
@@ -717,19 +730,44 @@ export const view = {
   },
 
   lookup({ kicker, command, title, subtitle, fields }) {
-    const shown = fields.map(([label, value]) => [label, code(plain(String(value), 120))]);
-    const text = [`${divider(kicker)} · ${code(plain(title, 80))}`, `-# ${subtitle}`, ...shown.map(([label, value]) => `> **${label}** · ${value}`)].join("\n").slice(0, 1990);
-    return reply(text, {
-      kicker,
-      command,
-      title: plain(title, 80),
-      subtitle,
-      fields: fields.map(([label, value]) => [label, plain(String(value), 120)]),
-    });
+    return view.toolCard({ kicker, command, title, subtitle, rows: fields.map(([label, value]) => ({ label, value: String(value) })) });
   },
 
   accountId({ id, name, createdAt }) {
     return toast(ICON.shield, `**${clean(name, 40)}** · ID ${code(id)} · compte créé le ${dayLabel(createdAt)} (${ageLabel(createdAt)})`);
+  },
+
+  toolCard({ kicker, title, subtitle = null, rows, tone = null, footer = null, command = null, mono = false }) {
+    const lines = rows.map((row) => `${row.label} : ${row.value}`);
+    const full = lines.join("\n");
+    const block = full.replace(/`/g, "ˋ");
+    const text = `**${clean(title, 80)}**${subtitle ? ` · ${clean(subtitle, 120)}` : ""}\n\`\`\`\n${block.length > 1700 ? `${block.slice(0, 1700)}…` : block || " "}\n\`\`\``;
+    const shown = [];
+    let overflow = false;
+    for (const row of rows) {
+      const pieces = toolPieces(String(row.value ?? ""), TOOL_CHUNK);
+      pieces.forEach((piece, index) => {
+        if (shown.length >= TOOL_ROWS) {
+          overflow = true;
+          return;
+        }
+        const code = row.mono ?? mono;
+        shown.push({ badge: index === 0 ? row.label : "·", text: row.raw ? piece : code ? `\`${piece.replace(/`/g, "ˋ")}\`` : clean(piece, TOOL_CHUNK + 10), meta: index === pieces.length - 1 && row.note ? clean(row.note, 160) : null });
+      });
+    }
+    const note = overflow ? "résultat complet dans le fichier joint" : null;
+    return {
+      ...reply(text, {
+        kicker,
+        command,
+        title: clean(title, 60),
+        subtitle: subtitle ? clean(subtitle, 160) : null,
+        tone,
+        sections: [{ rows: shown }],
+        footer: [footer ? clean(footer, 200) : null, note].filter(Boolean).join(" · ") || null,
+      }),
+      full: overflow || block.length > 1700 ? full : null,
+    };
   },
 
   prevnames(targetId, entries) {

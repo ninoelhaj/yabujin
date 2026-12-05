@@ -9,6 +9,10 @@ const SMALL_CAPS = new Map([
 ].map(([point, letter]) => [String.fromCodePoint(point), letter]));
 const SMALL_CAP = new RegExp(`[${[...SMALL_CAPS.keys()].join("")}]`, "gu");
 
+export function plainSmallCaps(value) {
+  return String(value ?? "").replace(SMALL_CAP, (letter) => SMALL_CAPS.get(letter));
+}
+
 export function foldName(value) {
   return String(value ?? "")
     .normalize("NFKD")
