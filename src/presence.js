@@ -403,7 +403,7 @@ export class Presence {
   #idleLines() {
     const stats = this.#stats();
     return [
-      `${this.#prefix} help · musique, vidéo, notes`,
+      `${this.#prefix} help · musique, vidéo, fiches info`,
       `${stats.guilds} serveurs · ${stats.groups} groupes`,
       `${stats.played} son${stats.played > 1 ? "s" : ""} lancé${stats.played > 1 ? "s" : ""} aujourd'hui`,
       `${this.#prefix} play <titre> pour lancer un son`,

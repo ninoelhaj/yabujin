@@ -202,8 +202,9 @@ export class HeadlessPage {
     throw new Error("la page des cartes ne se charge pas");
   }
 
-  async screenshot({ width, height }) {
-    const result = await this.call("Page.captureScreenshot", { format: "png", fromSurface: true, clip: { x: 0, y: 0, width, height, scale: 1 } });
+  async screenshot({ x = 0, y = 0, width, height, format = "png" }) {
+    const options = format === "jpeg" ? { format: "jpeg", quality: 92 } : { format: "png" };
+    const result = await this.call("Page.captureScreenshot", { ...options, fromSurface: true, optimizeForSpeed: true, clip: { x, y, width, height, scale: 1 } });
     return Buffer.from(result.data, "base64");
   }
 

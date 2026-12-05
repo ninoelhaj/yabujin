@@ -85,7 +85,7 @@ function cached(ttl, read) {
   };
 }
 
-export function createStateReader({ config, fleet, access, guard, notes, names, versions, started, databaseFile }) {
+export function createStateReader({ config, fleet, access, guard, names, versions, started, databaseFile }) {
   const people = new Map();
   let lagPeak = 0;
   let lagExpected = Date.now() + LAG_PROBE_MS;
@@ -106,7 +106,7 @@ export function createStateReader({ config, fleet, access, guard, notes, names, 
         return total;
       }
     }, 0));
-  const totals = cached(SLOW_TTL_MS, () => ({ notes: notes.count, images: notes.imageCount, people: names.peopleCount }));
+  const totals = cached(SLOW_TTL_MS, () => ({ people: names.peopleCount }));
 
   function person(id) {
     for (const worker of fleet.workers) {

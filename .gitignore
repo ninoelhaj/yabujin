@@ -10,8 +10,8 @@ apercus-son/
 /apercus-rouge/*
 !/apercus-rouge/aide.png
 !/apercus-rouge/lecture.png
-!/apercus-rouge/fiche.png
-!/apercus-rouge/whowas.png
+!/apercus-rouge/fiche.webp
+!/apercus-rouge/file.png
 /assets/fonts/ClashDisplay-*.ttf
 /assets/fonts/Satoshi-*.ttf
 /assets/fonts/AceRecords-Regular.ttf

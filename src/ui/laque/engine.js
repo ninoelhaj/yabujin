@@ -171,28 +171,55 @@ function helpModel(card, context) {
 
 async function personModel(card, context) {
   const person = card.person;
-  const pick = (name) => person.tiles?.find((tile) => tile.label === name)?.value ?? null;
-  const facts = [["Commandes", "commandes"], ["Sons demandés", "sons"], ["Noms portés", "noms"], ["Serveurs en commun", "serveurs"], ["Notes", "notes"]]
-    .map(([name, short]) => ({ value: pick(name), label: short }))
-    .filter((fact) => fact.value !== null && fact.value !== undefined)
-    .map((fact) => ({ ...fact, value: String(fact.value) }));
-  const chips = (person.chips ?? []).map((chip) => chip.label).filter((text) => !/^(owner|whitelist|blacklist)/i.test(text));
-  const servers = await Promise.all((person.servers ?? []).slice(0, 6).map(async (server) => ({ name: plain(server.name), detail: server.detail ? plain(server.detail) : null, icon: await remote(server.icon, 96, { square: true }) })));
+  const SHORT = { Compte: "compte", "Suivi depuis": "suivi", "Noms portés": "noms", "Serveurs en commun": "serveurs", "Même pseudo": "même pseudo", Commandes: "commandes", "Sons demandés": "sons", "Sur ce serveur": "ici" };
+  const facts = (person.tiles ?? [])
+    .filter((tile) => Object.hasOwn(SHORT, tile.label))
+    .slice(0, 6)
+    .map((tile) => ({ value: plain(tile.value), label: SHORT[tile.label] }));
+  const chips = (person.chips ?? []).map((chip) => plain(chip.label)).filter((text) => !/^(owner|whitelist|blacklist)/i.test(text));
+  const avatar = await remote(person.avatar, 512, { square: true });
+  const graph = person.graph
+    ? {
+      counts: person.graph.counts,
+      links: person.graph.links,
+      nodes: await Promise.all(person.graph.nodes.map(async (node) => ({
+        id: node.id,
+        kind: node.kind,
+        label: cut(plain(node.label), 22),
+        sub: node.sub ? cut(plain(node.sub), 26) : null,
+        icon: node.kind === "self" ? avatar : node.icon ? await remote(node.icon, 96, { square: true }) : null,
+      }))),
+    }
+    : null;
+  const search = person.search
+    ? {
+      query: cut(plain(person.search.query), 30),
+      total: person.search.total,
+      rows: await Promise.all(person.search.rows.map(async (row) => ({
+        chosen: row.chosen,
+        rank: row.rank,
+        name: cut(plain(row.name), 40),
+        match: cut(plain(row.match), 60),
+        seen: plain(row.seen),
+        avatar: await remote(context.avatarOf?.(row.userId), THUMB_SIZE, { square: true }),
+      }))),
+    }
+    : null;
   return {
     layout: "person",
-    kicker: ["Fiche", ...chips.slice(0, 1)].join(" · "),
+    kicker: ["Fiche", ...chips.slice(0, 2)].join(" · "),
     name: cut(plain(person.name), 26),
     tag: person.tag ? cut(plain(person.tag), 12) : null,
-    handle: person.handle ? [{ text: plain(person.handle) }] : null,
-    avatar: await remote(person.avatar, 512, { square: true }),
-    banner: await remote(person.banner, COVER_SIZE),
-    facts: facts.slice(0, 5),
+    handle: [person.handle ? plain(person.handle) : null, person.bio ? cut(plain(person.bio).replace(/\s+/g, " "), 90) : null].filter(Boolean).join(" · ") || null,
+    avatar,
+    badges: (await Promise.all((person.badges ?? []).slice(0, 6).map((badge) => remote(badge.icon, 48, { square: true })))).filter(Boolean),
+    facts,
+    graph,
+    search,
+    accounts: (person.accounts ?? []).slice(0, 4).map((account) => ({ type: plain(account.type), name: cut(plain(account.name), 24) })),
     timeline: (person.timeline ?? []).map((entry) => ({ value: entry.current ? [{ bold: [{ text: plain(entry.value) }] }] : [{ text: plain(entry.value) }], label: plain(entry.label), detail: plain(entry.detail) })),
     hiddenNames: person.hiddenNames ?? 0,
-    servers,
-    moreServers: Math.max(0, (person.moreServers ?? 0) + Math.max(0, (person.servers ?? []).length - servers.length)),
-    activity: (person.activity ?? []).slice(0, 6).map((item) => ({ command: plain(item.command), uses: Number(item.uses) || 0 })),
-    note: person.lastNote ? { text: cut(plain(person.lastNote.text), 140), when: plain(person.lastNote.when) } : null,
+    activity: (person.activity ?? []).slice(0, 5).map((item) => ({ command: plain(item.command), uses: Number(item.uses) || 0 })),
   };
 }
 
@@ -335,13 +362,48 @@ async function overlayRaw(frame, width, height) {
     .ensureAlpha().raw().toBuffer();
 }
 
-async function animate(base, width, height) {
+async function regionFrames(region, count) {
+  if (!region || region.width < 4 || region.height < 4) {
+    return null;
+  }
+  const frames = [];
+  for (let index = 0; index < count; index += 1) {
+    await page.evaluate(`window.renderSky(${index / count})`);
+    const shot = await page.screenshot({ ...region, format: "jpeg" });
+    const { data, info } = await sharp(shot).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    frames.push({ data, width: info.width, height: info.height });
+  }
+  await page.evaluate("window.renderSky(0)");
+  return frames;
+}
+
+function paste(target, width, height, patch, left, top) {
+  const rows = Math.min(patch.height, height - top);
+  const columns = Math.min(patch.width, width - left);
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const into = ((top + row) * width + left + column) * 4;
+      if (target[into + 3] !== 255) {
+        continue;
+      }
+      const from = (row * patch.width + column) * 4;
+      target[into] = patch.data[from];
+      target[into + 1] = patch.data[from + 1];
+      target[into + 2] = patch.data[from + 2];
+    }
+  }
+}
+
+async function animate(base, width, height, moving = null) {
   const frames = await petalFrames();
   const size = width * height * 4;
   const stacked = Buffer.allocUnsafe(size * frames.length);
   for (const [index, frame] of frames.entries()) {
     const target = stacked.subarray(index * size, (index + 1) * size);
     base.copy(target);
+    if (moving) {
+      paste(target, width, height, moving.frames[index % moving.frames.length], moving.left, moving.top);
+    }
     over(target, await overlayRaw(frame, width, height));
   }
   for (const quality of QUALITIES) {
@@ -366,15 +428,28 @@ export function laqueAvailable() {
   return browserPath() !== null;
 }
 
+async function capture(model, animated) {
+  await ensurePage();
+  const box = await page.evaluate(`window.draw(${JSON.stringify(model)})`);
+  const shot = await page.screenshot({ width: box.width, height: box.height });
+  const region = animated && box.region ? box.region : null;
+  const frames = region ? await regionFrames(region, FRAMES) : null;
+  return { shot, moving: frames ? { frames, left: Math.round(region.x * SCALE), top: Math.round(region.y * SCALE) } : null };
+}
+
 export function renderLaqueCard(card, context, { animated = true } = {}) {
   return exclusive(async () => {
     const model = await modelOf(card, context);
-    await ensurePage();
-    const box = await page.evaluate(`window.draw(${JSON.stringify(model)})`);
-    const shot = await page.screenshot({ width: box.width, height: box.height });
-    const { data, info } = await sharp(shot).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let captured;
+    try {
+      captured = await capture(model, animated);
+    } catch {
+      closeLaque();
+      captured = await capture(model, animated);
+    }
+    const { data, info } = await sharp(captured.shot).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     if (animated) {
-      const moving = await animate(data, info.width, info.height);
+      const moving = await animate(data, info.width, info.height, captured.moving);
       if (moving) {
         return moving;
       }

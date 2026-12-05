@@ -9,7 +9,6 @@ import { nameCommands } from "../src/commands/names.js";
 import { openDatabase } from "../src/db.js";
 import { foldName } from "../src/fold.js";
 import { NameBook } from "../src/names.js";
-import { NoteBook } from "../src/notes.js";
 import { createdAt, gatherPerson } from "../src/person.js";
 import { createRouter } from "../src/router.js";
 import { AccessControl } from "../src/security/access.js";
@@ -17,7 +16,7 @@ import { SpamGuard } from "../src/security/guard.js";
 import { renderCard } from "../src/ui/cards.js";
 import { view } from "../src/ui/views.js";
 import { UsageBook } from "../src/usage.js";
-import { MEMBER, OWNER, STRANGER, temporaryDatabase, temporaryFolder } from "./helpers.js";
+import { MEMBER, OWNER, STRANGER, temporaryDatabase } from "./helpers.js";
 
 const GUILD = "500000000000000005";
 const DAY = 86_400_000;
@@ -84,7 +83,7 @@ describe("recherche inverse de pseudos", () => {
       insert.run(`8000000000000000${String(index).padStart(2, "0")}`, index === 3 ? fancy("givre", 0x1d4ea) : `nom ${index}`);
     }
     old.close();
-    const options = { file, accessFile: path.join(folder, "a.json"), notesFile: path.join(folder, "n.json") };
+    const options = { file, accessFile: path.join(folder, "a.json") };
     const first = openDatabase(options);
     assert.equal(first.migrated.folded, 12);
     assert.equal(new NameBook({ db: first.db }).search("givre").people[0].userId, "800000000000000003");
@@ -139,13 +138,11 @@ function fakeClient({ users = [], profile = null, guilds = [] } = {}) {
 
 function stores(t) {
   const { db } = temporaryDatabase(t);
-  const folder = temporaryFolder(t);
   const access = new AccessControl({ ownerIds: [OWNER], db });
   return {
     db,
     access,
     names: new NameBook({ db }),
-    notes: new NoteBook({ db, mediaDir: folder, maxPerUser: 10, maxLength: 500, maxImages: 2 }),
     usage: new UsageBook({ db }),
   };
 }
@@ -164,13 +161,13 @@ describe("fiche d'une personne", () => {
   };
 
   it("rassemble le profil Discord public et ce que le bot sait déjà", async (t) => {
-    const { access, names, notes, usage } = stores(t);
+    const { access, names, usage } = stores(t);
     access.allow(MEMBER, OWNER);
     names.record(user(MEMBER, "ancien_nom"));
-    notes.add(MEMBER, { author: OWNER, authorName: "owner", text: "sympa", images: [] });
+    names.record(user(STRANGER, "ancien_nom", "Double"));
     usage.record(MEMBER, "play");
     const client = fakeClient({ users: [user(MEMBER, "matcha.wav", "matcha")], profile, guilds: [{ id: GUILD, name: "Salon Givre", members: { cache: new Map() } }] });
-    const person = await gatherPerson({ client, names, notes, access, usage }, MEMBER, { id: GUILD, name: "Salon Givre", members: { cache: new Map() } });
+    const person = await gatherPerson({ client, names, access, usage }, MEMBER, { id: GUILD, name: "Salon Givre", members: { cache: new Map() } });
     assert.equal(person.display, "matcha");
     assert.equal(person.username, "matcha.wav");
     assert.equal(person.banner, `https://cdn.discordapp.com/banners/${MEMBER}/b4nn3r.png?size=1024`);
@@ -182,7 +179,10 @@ describe("fiche d'une personne", () => {
     assert.equal(person.legacy, "matcha#4021");
     assert.equal(person.friends, 4);
     assert.equal(person.role, "member");
-    assert.equal(person.notes, 1);
+    assert.equal(person.notes, undefined);
+    assert.ok(person.graph.nodes.some((node) => node.kind === "twin" && node.userId === STRANGER), "un autre compte au même nom est relié");
+    assert.ok(person.graph.nodes.some((node) => node.kind === "server" && node.label === "Salon Givre"));
+    assert.ok(person.graph.links.some((link) => link.kind === "same-name"));
     assert.equal(person.usage.total, 1);
     assert.equal(person.createdAt, createdAt(MEMBER));
     assert.deepEqual(names.history(MEMBER).map((entry) => entry.value).sort(), ["ancien_nom", "matcha", "matcha.wav"]);
@@ -190,29 +190,29 @@ describe("fiche d'une personne", () => {
   });
 
   it("se contente de l'historique quand Discord ne répond pas, et renonce sans rien du tout", async (t) => {
-    const { access, names, notes, usage } = stores(t);
+    const { access, names, usage } = stores(t);
     names.record(user(STRANGER, "disparu", "Fantôme"));
     const client = fakeClient();
-    const person = await gatherPerson({ client, names, notes, access, usage }, STRANGER);
+    const person = await gatherPerson({ client, names, access, usage }, STRANGER);
     assert.equal(person.display, "Fantôme");
     assert.equal(person.banner, null);
     assert.deepEqual(person.servers, []);
-    assert.equal(await gatherPerson({ client, names, notes, access, usage }, "999999999999999999"), null);
+    assert.equal(await gatherPerson({ client, names, access, usage }, "999999999999999999"), null);
   });
 
   it("donne une carte image et un texte qui tient dans un message", async (t) => {
-    const { access, names, notes, usage } = stores(t);
+    const { access, names, usage } = stores(t);
     const now = Date.now();
     for (let index = 0; index < 14; index += 1) {
       names.record(user(MEMBER, `pseudo_${index}`, `Nom ${index} ${"✦".repeat(index % 3)}`));
     }
     access.blacklist(MEMBER, { by: OWNER, reason: "test", until: now + 2 * DAY });
-    const person = await gatherPerson({ client: fakeClient(), names, notes, access, usage }, MEMBER);
+    const person = await gatherPerson({ client: fakeClient(), names, access, usage }, MEMBER);
     const payload = view.person({ ...person, avatar: null }, "yabujin ");
     assert.equal(payload.card.kind, "person");
     assert.ok(payload.text.length < 2000);
     assert.equal(payload.card.person.chips[0].tone, "red");
-    assert.ok(payload.card.person.tiles.length <= 8);
+    assert.ok(payload.card.person.tiles.length <= 9);
     assert.equal(payload.card.person.timeline.length, 9);
     assert.equal(payload.card.person.hiddenNames, person.history.length - 9);
     assert.equal(payload.card.person.timeline.filter((entry) => entry.current).length, 2);
@@ -225,21 +225,9 @@ describe("fiche d'une personne", () => {
     }
   });
 
-  it("liste les porteurs d'un nom", () => {
-    const now = Date.now();
-    const found = {
-      query: "matcha", total: 1, capped: false,
-      people: [{ userId: MEMBER, rank: 0, lastSeen: now, display: "Matcha", username: "matcha", matches: [{ kind: "username", value: "matcha", exact: true, scopeName: null, firstSeen: now, lastSeen: now }] }],
-    };
-    const payload = view.whowas("matcha", found, "yabujin ");
-    assert.match(payload.text, new RegExp(`<@${MEMBER}>`));
-    assert.equal(payload.card.sections[0].rows[0].badge, "exact");
-    assert.match(payload.card.footer, /yabujin info @user/);
-    assert.equal(view.whowas("zz", { query: "zz", total: 0, capped: false, people: [] }, "yabujin ").card.kind, "toast");
-  });
 });
 
-describe("commandes whowas et info", () => {
+describe("commande info", () => {
   function setup(t) {
     const stored = stores(t);
     stored.access.allow(MEMBER, OWNER);
@@ -268,30 +256,31 @@ describe("commandes whowas et info", () => {
     return { ...stored, sent, send };
   }
 
-  it("cherche un pseudo, ouvre la fiche du seul porteur exact et compte les commandes sous leur vrai nom", async (t) => {
+  it("cherche un pseudo, ouvre la fiche du meilleur résultat avec la recherche et compte les commandes", async (t) => {
     const { names, usage, sent, send } = setup(t);
     names.record(user(STRANGER, "matcha", "Le Vrai"));
     names.record(user(OWNER, "matchaboy"));
-    await send("yabujin qui matcha");
-    assert.equal(sent[0].card.kicker, "Whowas");
-    assert.equal(sent[0].card.sections[0].rows.length, 2);
+    await send("yabujin info matcha");
+    assert.equal(sent[0].card.kind, "person");
+    assert.equal(sent[0].card.person.id, STRANGER);
+    assert.equal(sent[0].card.person.search.rows.length, 2);
+    assert.equal(sent[0].card.person.search.rows[0].chosen, true);
+    assert.equal(sent[0].card.person.search.rows[0].rank, "exact");
     await send("yabujin info @matcha");
-    assert.equal(sent[1].card.kind, "person");
     assert.equal(sent[1].card.person.id, STRANGER);
     await send("yabujin p");
-    await send("yabujin ww x");
+    await send("yabujin info x");
     assert.match(sent.at(-1).text, /2 lettres/);
-    assert.deepEqual(usage.of(MEMBER).favorite, { command: "whowas", uses: 2 });
+    await send("yabujin infos introuvable");
+    assert.match(sent.at(-1).text, /Personne n'a porté/);
+    assert.deepEqual(usage.of(MEMBER).favorite, { command: "info", uses: 4 });
     assert.equal(usage.of(MEMBER).requests, 1);
-    assert.equal(usage.of(MEMBER).total, 4);
   });
 
-  it("montre la liste quand plusieurs personnes ont porté le même nom", async (t) => {
-    const { names, sent, send } = setup(t);
-    names.record(user(STRANGER, "jumeau"));
-    names.record(user(OWNER, "autre", "jumeau"));
-    await send("yabujin info jumeau");
-    assert.equal(sent[0].card.kicker, "Whowas");
-    assert.equal(sent[0].card.sections[0].rows.length, 2);
+  it("n'a plus de commande whowas ni de notes", async (t) => {
+    const { sent, send } = setup(t);
+    await send("yabujin whowas matcha");
+    await send("yabujin note @matcha salut");
+    assert.equal(sent.length, 0);
   });
 });

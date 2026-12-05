@@ -52,8 +52,6 @@ export function createSystem(ctx) {
       h("div", { class: "toolbar", style: { marginTop: "12px" } }, system.hardware ? chip("Encodage matériel", "green") : chip("Encodage logiciel", "orange")));
     fill(settings, pairs(system.settings));
     fill(data, pairs([
-      ["Notes", number(totals?.notes ?? 0)],
-      ["Images de notes", number(totals?.images ?? 0)],
       ["Profils suivis (prevnames)", number(totals?.people ?? 0)],
       ["Owners", number(access.owners)],
       ["Whitelist", number(access.whitelist.length)],

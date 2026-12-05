@@ -1,4 +1,5 @@
 import { ENFORCER, NAME, TAGLINE, WORDMARK } from "../brand.js";
+import { foldName, nameLabel } from "../fold.js";
 import { ICON, clean, code, divider, duration, ink, link, plain, plate, progress, span, toast as textToast } from "./theme.js";
 
 const MODE_ICON = { music: ICON.music, video: ICON.video, tiktok: ICON.video };
@@ -71,7 +72,7 @@ const ROLE_CHIPS = Object.freeze({ owner: ["Owner", "gold"], member: ["Whitelist
 const MAX_TIMELINE = 9;
 const MAX_SERVERS = 8;
 const MAX_ACCOUNTS = 6;
-const MAX_WHOWAS_ROWS = 8;
+const MAX_SEARCH_ROWS = 6;
 const RHYTHM_MONTHS = 12;
 
 function dayLabel(time) {
@@ -110,7 +111,7 @@ function accountLabel(type) {
 }
 
 function personName(person) {
-  return person.display ?? person.username ?? `utilisateur ${String(person.id).slice(-4)}`;
+  return nameLabel(person.display ?? person.username ?? `utilisateur ${String(person.id).slice(-4)}`, 32);
 }
 
 function timelineOf(history, legacy) {
@@ -122,7 +123,7 @@ function timelineOf(history, legacy) {
     const label = entry.kind === "nickname" && entry.scopeName ? `surnom · ${entry.scopeName}` : NAME_KINDS[entry.kind] ?? entry.kind;
     const since = monthLabel(entry.firstSeen);
     const until = now ? "maintenant" : monthLabel(entry.lastSeen);
-    return { value: entry.value, kind: entry.kind, label, detail: since === until ? since : `${since} → ${until}`, current: now };
+    return { value: nameLabel(entry.value, 40), kind: entry.kind, label: entry.kind === "nickname" && entry.scopeName ? `surnom · ${nameLabel(entry.scopeName, 28)}` : label, detail: since === until ? since : `${since} → ${until}`, current: now };
   });
   if (legacy) {
     entries.push({ value: legacy, kind: "legacy", label: "ancien tag Discord", detail: "avant les pseudos uniques", current: false });
@@ -152,7 +153,7 @@ function personTiles(person) {
   if (stats.firstSeen) {
     tiles.push({ label: "Suivi depuis", value: ageLabel(stats.firstSeen), detail: dayLabel(stats.firstSeen) });
   }
-  const named = stats.usernames + stats.displays + stats.nicknames;
+  const named = new Set(person.history.map((entry) => foldName(entry.value)).filter(Boolean)).size;
   tiles.push({ label: "Noms portés", value: String(named), detail: `${plural(stats.usernames, "pseudo")} · ${stats.displays} affiché${stats.displays > 1 ? "s" : ""} · ${plural(stats.nicknames, "surnom")}` });
   tiles.push({
     label: "Serveurs en commun",
@@ -167,13 +168,65 @@ function personTiles(person) {
     value: COUNT_FORMAT.format(usage?.total ?? 0),
     detail: usage?.favorite ? `préférée : ${usage.favorite.command} ×${usage.favorite.uses}` : "aucune pour l'instant",
   });
+  if (person.graph?.counts?.twins > 0) {
+    tiles.push({ label: "Même pseudo", value: String(person.graph.counts.twins), detail: `compte${person.graph.counts.twins > 1 ? "s" : ""} qui ont porté un de ses noms` });
+  }
   tiles.push({
     label: "Sons demandés",
     value: COUNT_FORMAT.format(usage?.requests ?? 0),
     detail: usage?.rank ? `n°${usage.rank} des plus actifs` : "aucun pour l'instant",
   });
-  tiles.push({ label: "Notes", value: String(person.notes), detail: person.notes > 0 ? "dans le carnet" : "carnet vide" });
-  return tiles.slice(0, 8);
+  return tiles.slice(0, 9);
+}
+
+function graphOf(person) {
+  const graph = person.graph;
+  if (!graph) {
+    return null;
+  }
+  return {
+    counts: graph.counts,
+    links: graph.links,
+    nodes: graph.nodes.map((node) => {
+      if (node.kind === "self") {
+        return { id: node.id, kind: node.kind, label: personName(person) };
+      }
+      if (node.kind === "name") {
+        return { id: node.id, kind: node.kind, label: node.label, sub: NAME_KINDS[node.nameKind] ?? node.nameKind };
+      }
+      if (node.kind === "twin") {
+        return { id: node.id, kind: node.kind, label: node.label, sub: node.lastSeen ? `vu ${dayLabel(node.lastSeen)}` : "même pseudo", userId: node.userId };
+      }
+      if (node.kind === "friend") {
+        return { id: node.id, kind: node.kind, label: node.label, sub: "ami en commun", icon: node.icon ?? null };
+      }
+      if (node.kind === "account") {
+        return { id: node.id, kind: node.kind, label: node.label, sub: `${accountLabel(node.accountType)}${node.verified ? " · vérifié" : ""}` };
+      }
+      return { id: node.id, kind: node.kind, label: node.label, sub: node.sub ?? null, icon: node.icon ?? null };
+    }),
+  };
+}
+
+function searchOf(search, person) {
+  if (!search) {
+    return null;
+  }
+  const rows = search.people.slice(0, MAX_SEARCH_ROWS).map((candidate) => {
+    const best = candidate.matches[0];
+    const where = best.scopeName ? ` · ${nameLabel(best.scopeName, 24)}` : "";
+    const display = candidate.display ? nameLabel(candidate.display, 24) : null;
+    const username = candidate.username ? `@${nameLabel(candidate.username, 24)}` : null;
+    return {
+      userId: candidate.userId,
+      chosen: candidate.userId === person.id,
+      rank: candidate.rank === 0 ? "exact" : "proche",
+      name: [display, username].filter(Boolean).join(" · ") || candidate.userId,
+      match: `${NAME_KINDS[best.kind] ?? best.kind} « ${nameLabel(best.value, 28)} »${where}`,
+      seen: dayLabel(best.lastSeen),
+    };
+  });
+  return { query: search.query, total: search.capped ? `${search.total}+` : String(search.total), rows };
 }
 
 function personChips(person) {
@@ -360,34 +413,29 @@ export const view = {
       [`vol <0-${isOwner ? 200 : safeVolume}>`, "volume"],
       ["join", "rejoindre ton vocal"],
     ];
-    const notes = [
-      ["note @user <texte>", "ajouter (images jointes ok)"],
-      ["note @user", "lister ses notes"],
-      ["note @user 2", "lire la note 2"],
-      ["delnote @user 2", "supprimer la note 2"],
-      ["notes", "qui a des notes"],
-      ["prevnames @user", "anciens pseudos"],
-      ["info @user", "fiche complète en image (marche aussi avec un pseudo)"],
-      ["whowas <pseudo>", "qui a porté ce nom"],
+    const profiles = [
+      ["info @user", "fiche complète, graphe de relations"],
+      ["info <pseudo>", "recherche : qui a porté ce nom, avec la fiche du plus probable"],
+      ["info <id>", "fiche d'un compte, même hors serveur"],
+      ["prevnames @user", "tous les anciens pseudos"],
     ];
     const owner = [
       ["stop", "tout arrêter et quitter le vocal"],
       ["wl @user · unwl @user", "whitelist (wl seul : liste)"],
       ["bl @user [2h] · unbl @user", "blacklist (bl seul : liste)"],
-      ["delnote @user all", "vider un carnet"],
       ["delnames @user", "effacer ses anciens pseudos"],
       ["join <id du salon>", "rejoindre un salon précis"],
       ["clean · status", "ménage, état du bot"],
     ];
     const line = ([name, description]) => `${ink.blood(`${prefix}${name}`.padEnd(36))}${ink.bone(description)}`;
-    const body = [ink.gold("MUSIQUE"), ...music.map(line), ink.gold("NOTES"), ...notes.map(line)];
+    const body = [ink.gold("MUSIQUE"), ...music.map(line), ink.gold("PROFILS"), ...profiles.map(line)];
     if (isOwner) {
       body.push(ink.gold("OWNER"), ...owner.map(line));
     }
     const sources = "youtube · soundcloud · spotify · apple music · deezer · +1\u202f800 sites";
     const text = plate({ name: "Commandes", title: TAGLINE, label: sources, body, status: "serveurs · appels de groupe · mp" });
     const rows = (list) => list.map(([name, description]) => ({ command: `${prefix}${name}`, description }));
-    const sections = [{ heading: "Musique", rows: rows(music) }, { heading: "Notes", rows: rows(notes) }];
+    const sections = [{ heading: "Musique", rows: rows(music) }, { heading: "Profils", rows: rows(profiles) }];
     if (isOwner) {
       sections.push({ heading: "Owner", rows: rows(owner) });
     }
@@ -457,80 +505,6 @@ export const view = {
     });
   },
 
-  noteList(targetId, name, notes, prefix, imagePathOf = null) {
-    if (notes.length === 0) {
-      return toast(ICON.note, `Aucune note sur <@${targetId}>.`, `note <@${targetId}>`);
-    }
-    const shown = notes.slice(-8);
-    const offset = notes.length - shown.length;
-    const imageLabel = (note) => (note.images?.length ? plural(note.images.length, "image") : "");
-    const lines = shown.map((note, index) => {
-      const number = String(offset + index + 1).padStart(2, "0");
-      const text = note.text ? clean(note.text, 150) : "*image*";
-      const images = imageLabel(note) ? ` · ${code(imageLabel(note))}` : "";
-      return `> ${code(number)} ${text}${images} — **${clean(note.authorName, 24)}** · ${stamp(note.at)}`;
-    });
-    const header = `${divider("Notes")} · <@${targetId}>${name ? ` ${code(plain(name, 32))}` : ""}`;
-    const hidden = offset > 0 ? ` · ${offset} plus ancienne${offset > 1 ? "s" : ""} masquée${offset > 1 ? "s" : ""}` : "";
-    const footer = `${plural(notes.length, "note")}${hidden} · ${code(`${prefix}note @user <n°>`)} pour en ouvrir une`;
-    return reply([header, ...lines, `-# ${footer}`].join("\n").slice(0, 1990), {
-      kicker: `${ICON.note} Notes`,
-      command: `note <@${targetId}>`,
-      title: `<@${targetId}>`,
-      avatarUser: targetId,
-      sections: [{
-        rows: shown.map((note, index) => ({
-          badge: String(offset + index + 1).padStart(2, "0"),
-          text: note.text ? String(note.text).slice(0, 220) : `*${(note.images?.length ?? 0) > 1 ? "images seules" : "image seule"}*`,
-          meta: [imageLabel(note), `par **${clean(note.authorName, 24)}**`, stamp(note.at)].filter(Boolean).join(" · "),
-          images: imagePathOf ? (note.images ?? []).slice(0, 3).map((image) => imagePathOf(image.file)) : [],
-        })),
-      }],
-      footer,
-    });
-  },
-
-  noteFull(targetId, name, index, note) {
-    const body = note.text
-      ? String(note.text)
-        .replace(/@/g, "@\u200b")
-        .replace(/```/g, "ˋˋˋ")
-        .split(/\r?\n/)
-        .map((line) => `> ${line}`)
-        .join("\n")
-      : "> *image seule*";
-    const images = note.images?.length ? ` · ${plural(note.images.length, "image")} jointe${note.images.length > 1 ? "s" : ""}` : "";
-    const text = [
-      `${divider("Note")} · <@${targetId}>${name ? ` ${code(plain(name, 32))}` : ""} · ${code(`#${index}`)}`,
-      body,
-      `-# — ${clean(note.authorName, 32)} · ${stamp(note.at, "f")}${images}`,
-    ].join("\n").slice(0, 1990);
-    return reply(text, {
-      kicker: `${ICON.note} Note n°${index}`,
-      command: `note <@${targetId}> ${index}`,
-      title: `<@${targetId}>`,
-      avatarUser: targetId,
-      sections: [{ rows: [{ text: note.text ? String(note.text).slice(0, 1000) : "*image seule*" }] }],
-      footer: `par **${clean(note.authorName, 32)}** · ${stamp(note.at, "f")}${images}`,
-    });
-  },
-
-  noteIndex(entries, prefix) {
-    if (entries.length === 0) {
-      return toast(ICON.note, "Carnet vide.", "notes");
-    }
-    const shown = entries.slice(0, 15);
-    const details = (entry) => [plural(entry.count, "note"), entry.images ? plural(entry.images, "image") : null, stamp(entry.last)].filter(Boolean).join(" · ");
-    const text = [divider("Carnet"), ...shown.map((entry) => `> <@${entry.id}> · ${details(entry)}`), `-# ${plural(entries.length, "utilisateur")} · ${code(`${prefix}note @user`)} pour lire`].join("\n");
-    return reply(text, {
-      kicker: `${ICON.note} Carnet`,
-      command: "notes",
-      title: plural(entries.length, "personne"),
-      sections: [{ rows: shown.map((entry) => ({ text: `<@${entry.id}>`, meta: details(entry), user: entry.id })) }],
-      footer: `${code(`${prefix}note @user`)} pour lire`,
-    });
-  },
-
   prevnames(targetId, entries) {
     if (entries.length === 0) {
       return toast(ICON.note, `Aucun nom enregistré pour <@${targetId}>.`);
@@ -571,60 +545,19 @@ export const view = {
     });
   },
 
-  whowas(query, found, prefix) {
-    if (found.total === 0) {
-      return toast(ICON.note, `Personne n'a porté ${code(plain(query, 40))} devant le bot.`);
-    }
-    const count = found.capped ? `${found.total}+` : String(found.total);
-    const shown = found.people.slice(0, MAX_WHOWAS_ROWS);
-    const describe = (person) => {
-      const best = person.matches[0];
-      const where = best.scopeName ? ` sur *${clean(best.scopeName, 30)}*` : "";
-      const others = new Set(person.matches.map((match) => match.value)).size - 1;
-      return { best, line: `${NAME_KINDS[best.kind] ?? best.kind} ${code(plain(best.value, 40))}${where}${others > 0 ? ` · +${others} autre${others > 1 ? "s" : ""}` : ""}` };
-    };
-    const hint = `${code(`${prefix}info @user`)} pour la fiche`;
-    const footer = shown.length < found.total || found.capped ? `${shown.length} affiché${shown.length > 1 ? "s" : ""} sur ${count} · ${hint}` : hint;
-    const text = [
-      `${divider("Whowas")} · ${code(plain(query, 40))} · ${count} personne${found.total > 1 ? "s" : ""}`,
-      ...shown.map((person) => {
-        const { best, line } = describe(person);
-        return `> <@${person.userId}> · ${line} · vu ${stamp(best.lastSeen)} · ${code(person.userId)}`;
-      }),
-      `-# ${footer}`,
-    ].join("\n").slice(0, 1990);
-    return reply(text, {
-      kicker: "Whowas",
-      command: `whowas ${plain(query, 40)}`,
-      title: `« ${clean(query, 40)} »`,
-      subtitle: `${count} personne${found.total > 1 ? "s ont" : " a"} porté ce nom ou un nom proche`,
-      sections: [{
-        rows: shown.map((person) => {
-          const { best, line } = describe(person);
-          const now = [person.display ? `**${clean(person.display, 32)}**` : null, person.username ? `@${clean(person.username, 32)}` : null].filter(Boolean).join(" · ");
-          return {
-            badge: person.rank === 0 ? "exact" : "proche",
-            user: person.userId,
-            text: now || `<@${person.userId}>`,
-            meta: `${line} · vu ${stamp(best.lastSeen)} · ${code(person.userId)}`,
-          };
-        }),
-      }],
-      footer,
-    });
-  },
-
-  person(person, prefix) {
+  person(person, prefix, search = null) {
     const name = personName(person);
     const timeline = timelineOf(person.history, person.legacy);
     const tiles = personTiles(person);
     const chips = personChips(person);
     const servers = person.servers.slice(0, MAX_SERVERS).map((server) => ({ name: server.name ?? "serveur sans accès", detail: server.nick ? `surnom ${server.nick}` : null, icon: server.icon ?? null }));
     const accounts = person.accounts.slice(0, MAX_ACCOUNTS).map((account) => ({ type: accountLabel(account.type), name: account.name, verified: account.verified }));
+    const found = searchOf(search, person);
     const footer = `ID ${person.id} · fiche du ${dayLabel(Date.now())}`;
     const handle = [person.username ? `@${person.username}` : null, person.pronouns].filter(Boolean).join(" · ");
     const text = [
       `${divider("Fiche")} · <@${person.id}> ${code(person.id)}`,
+      ...(found ? [`> **Recherche** ${code(plain(found.query, 40))} · ${found.total} résultat${found.total === "1" ? "" : "s"} · ${found.rows.filter((row) => !row.chosen).map((row) => `<@${row.userId}>`).join(" · ") || "aucun autre"}`] : []),
       `> **${clean(name, 40)}**${handle ? ` · ${clean(handle, 60)}` : ""}${chips.length ? ` · ${chips.map((chip) => clean(chip.label, 40)).join(" · ")}` : ""}`,
       ...(person.bio ? [`> *${clean(person.bio.replace(/\s+/g, " "), 160)}*`] : []),
       `> ${tiles.map((tile) => `**${tile.label}** ${tile.value}`).join(" · ")}`,
@@ -667,7 +600,9 @@ export const view = {
         footer,
         rhythm: rhythmOf(person.history),
         activity: person.usage?.top ?? [],
-        lastNote: person.lastNote ? { text: person.lastNote.text.replace(/\s+/g, " "), when: dayLabel(person.lastNote.at) } : null,
+        friends: person.friends,
+        graph: graphOf(person),
+        search: found,
       },
     });
   },

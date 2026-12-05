@@ -77,7 +77,7 @@ export function createOverview(ctx) {
     h("div", { class: "welcome-text" },
       h("div", { class: "welcome-kicker", text: "Panneau owner · 24 dernières heures" }),
       h("h1", { class: "welcome-title", text: "Yabujin" }),
-      h("p", { class: "welcome-lead", text: "Musique, vidéo et Go Live en vocal, notes, prevnames et garde anti-spam. Tout ce que font tes comptes, en direct." }),
+      h("p", { class: "welcome-lead", text: "Musique, vidéo et Go Live en vocal, fiches info détaillées, prevnames et garde anti-spam. Tout ce que font tes comptes, en direct." }),
       h("div", { class: "welcome-facts" },
         fact(facts.online, "en ligne"),
         fact(facts.guilds, "serveurs"),

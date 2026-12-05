@@ -18,7 +18,7 @@ const BANNER_ROWS = 9;
 const BANNER_MIN = LOGO_LEFT + LOGO_WIDTH + 14;
 const BANNER_MAX = 96;
 const WIDE = 90;
-const LEAD = "musique · vidéo · go live · notes";
+const LEAD = "musique · vidéo · go live · infos";
 const DUST = [[1, 3], [3, 9], [5, 2], [6, 12], [8, 6], [2, 14]];
 
 const COLORS = {

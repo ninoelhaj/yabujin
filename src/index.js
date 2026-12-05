@@ -4,7 +4,6 @@ import { appendFile, mkdir, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { adminCommands } from "./commands/admin.js";
 import { nameCommands } from "./commands/names.js";
-import { noteCommands } from "./commands/notes.js";
 import { playbackCommands } from "./commands/playback.js";
 import { ROOT, config } from "./config.js";
 import { Resolver } from "./media/resolver.js";
@@ -24,7 +23,6 @@ import { Fleet } from "./fleet.js";
 import { Joiner } from "./joiner.js";
 import { listenConsole } from "./ui/console-input.js";
 import { NameBook } from "./names.js";
-import { NoteBook } from "./notes.js";
 import { UsageBook } from "./usage.js";
 import { BotProfile } from "./profile.js";
 import { createRouter } from "./router.js";
@@ -123,7 +121,7 @@ if (resolver.attempts.length > 0 && !resolver.backend.startsWith("module Python"
 
 let database;
 try {
-  database = openDatabase({ file: config.databaseFile, accessFile: config.legacyAccessFile, notesFile: config.legacyNotesFile });
+  database = openDatabase({ file: config.databaseFile, accessFile: config.legacyAccessFile });
 } catch (error) {
   screen.step("données", "fail", `base SQLite inaccessible : ${error.message}`);
   process.exit(EXIT_SETUP);
@@ -132,22 +130,18 @@ const { db, migrated } = database;
 journal.attach(db);
 const access = new AccessControl({ ownerIds: config.ownerIds, db });
 await access.load();
-const notes = new NoteBook({
-  db,
-  mediaDir: config.noteMediaDir,
-  maxPerUser: config.limits.maxNotesPerUser,
-  maxLength: config.limits.maxNoteLength,
-  maxImages: config.limits.maxNoteImages,
-});
 const names = new NameBook({ db });
 const usage = new UsageBook({ db });
-screen.step("données", "ok", `SQLite · ${access.whitelistEntries().length} wl · ${access.blacklistEntries().length} bl · ${notes.count} notes · ${notes.imageCount} images · ${names.peopleCount} profils`);
+screen.step("données", "ok", `SQLite · ${access.whitelistEntries().length} wl · ${access.blacklistEntries().length} bl · ${names.peopleCount} profils`);
 if (migrated.folded > 0) {
   screen.info(`recherche de pseudos : ${migrated.folded} noms préparés (une seule fois)`);
 }
-const imported = migrated.whitelist + migrated.blacklist + migrated.notes;
+const imported = migrated.whitelist + migrated.blacklist;
 if (imported > 0) {
-  screen.info(`anciens fichiers JSON importés : ${migrated.whitelist} wl · ${migrated.blacklist} bl · ${migrated.notes} notes`);
+  screen.info(`anciens fichiers JSON importés : ${migrated.whitelist} wl · ${migrated.blacklist} bl`);
+}
+if (migrated.notesDropped) {
+  screen.info("notes retirées : anciennes tables supprimées (sauvegarde dans data/sauvegardes)");
 }
 
 const fleet = new Fleet();
@@ -157,8 +151,8 @@ const PROFILE_WAIT_MS = 5_000;
 const LOGIN_GAP_MS = 2_500;
 const guard = new SpamGuard(config.spam);
 const tiktok = new TikTokCatalog({ db, sources: config.tiktok.sources, maxSeconds: config.tiktok.maxSeconds, newsSeconds: config.tiktok.newsSeconds, perProfile: config.tiktok.perProfile });
-const shared = { config, resolver, tiktok, access, guard, notes, names, usage, screen, fleet, report: (kind, error) => rescue(kind, error) };
-const route = createRouter(shared, [...playbackCommands, ...noteCommands, ...nameCommands, ...adminCommands]);
+const shared = { config, resolver, tiktok, access, guard, names, usage, screen, fleet, report: (kind, error) => rescue(kind, error) };
+const route = createRouter(shared, [...playbackCommands, ...nameCommands, ...adminCommands]);
 
 if (config.replyStyle === "image" && config.replyTheme === "laque") {
   const warming = Date.now();
@@ -278,7 +272,7 @@ async function shutdown(code = 0) {
     resolver.stop();
     closeLaque();
     await Promise.race([
-      Promise.allSettled([dashboard?.stop(), ...fleet.workers.map((worker) => worker.stop()), access.flush(), notes.flush()]),
+      Promise.allSettled([dashboard?.stop(), ...fleet.workers.map((worker) => worker.stop()), access.flush()]),
       new Promise((resolve) => setTimeout(resolve, SHUTDOWN_WAIT_MS)),
     ]);
     stateReader?.stop();
@@ -353,7 +347,7 @@ screen.step("prêt", "ok", `préfixe « ${config.commandPrefix.trim()} » · ${(
 const launchedByWindow = process.env.YABUJIN_FENETRE === "1";
 if (config.dashboard.enabled) {
   stateReader = createStateReader({
-    config, fleet, access, guard, notes, names, started,
+    config, fleet, access, guard, names, started,
     databaseFile: config.databaseFile,
     versions: { ffmpeg: ffmpegLabel, extractor: hasYtDlp ? resolver.backend : null, encoder: videoEncoder.label, hardware: Boolean(videoEncoder.hardware) },
   });

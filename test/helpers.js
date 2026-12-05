@@ -17,7 +17,6 @@ export function temporaryDatabase(t) {
   const { db } = openDatabase({
     file: path.join(folder, "test.db"),
     accessFile: path.join(folder, "absent-access.json"),
-    notesFile: path.join(folder, "absent-notes.json"),
   });
   t.after(() => {
     db.close();

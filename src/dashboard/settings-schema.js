@@ -15,7 +15,6 @@ export const CATEGORIES = [
   { id: "video", label: "Vidéo & Go Live", icon: "video", tone: "#ff4d5e", hero: "banniere", title: "stream", summary: "Encodeur, définition, images par seconde, débit" },
   { id: "queue", label: "File & limites", icon: "sliders", tone: "#f2a65a", hero: "banniere", title: "file", summary: "Taille de la file, durée max, départ automatique" },
   { id: "spam", label: "Anti-spam", icon: "ban", tone: "#ff2a36", hero: "banniere", title: "gardien", summary: "Rafales, répétitions, silences et bans automatiques" },
-  { id: "notes", label: "Notes", icon: "journal", tone: "#e2b866", hero: "banniere", title: "notes", summary: "Taille et nombre des notes" },
   { id: "tiktok", label: "TikTok", icon: "play", tone: "#ff2a36", hero: "banniere", title: "plateformes", summary: "Comptes humour, underground et actu du mode TikTok" },
   { id: "dashboard", label: "Dashboard", icon: "home", tone: "#e2b866", hero: "banniere", title: null, summary: "Ce panneau : port et ouverture automatique" },
   { id: "tools", label: "Outils & chemins", icon: "tools", tone: "#a8968a", hero: "banniere", title: "ombre", summary: "ffmpeg, yt-dlp et Python sur ce PC" },
@@ -122,9 +121,6 @@ export const FIELDS = [
   integer("SPAM_REPEAT_LIMIT", "spam", "Même commande répétée", "Fois de suite avant sanction.", 3, 2, 20),
   integer("SPAM_REPEAT_WINDOW_SECONDS", "spam", "Fenêtre des répétitions", "", 60, 5, 600, "s"),
 
-  integer("MAX_NOTES_PER_USER", "notes", "Notes par personne", "", 50, 1, 500),
-  integer("MAX_NOTE_LENGTH", "notes", "Longueur d'une note", "", 1000, 50, 4000, "car."),
-  integer("MAX_NOTE_IMAGES", "notes", "Images par note", "", 4, 1, 10),
 
   { key: "TIKTOK_HUMOUR", category: "tiktok", label: "Comptes humour (snaps FR)", help: "Comptes qui repostent des snaps français drôles. Les vidéos IA sont écartées d'office. Vide : la sélection Yabujin (best.of.snap1, topvid_fr, antwaz, louppocrit, 100.french…).", type: "list", pattern: TIKTOK_HANDLE, patternHelp: "pseudo TikTok (lettres, chiffres, point, _)", max: 20, strip: "@", emptyLabel: "sélection Yabujin", placeholder: "pseudo" },
   { key: "TIKTOK_POURTOI", category: "tiktok", label: "Comptes « Pour toi »", help: "Gros créateurs FR, de tout : seules leurs vidéos à plus de 50 000 vues passent. Vide : la sélection Yabujin (inoxtag, squeezie, kevadams, tiboinshape, maghla, gotaga, psg, om, rmcsport…).", type: "list", pattern: TIKTOK_HANDLE, patternHelp: "pseudo TikTok (lettres, chiffres, point, _)", max: 20, strip: "@", emptyLabel: "sélection Yabujin", placeholder: "pseudo" },

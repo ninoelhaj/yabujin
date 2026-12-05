@@ -20,3 +20,31 @@ export function foldName(value) {
     .replace(SPACES, " ")
     .trim();
 }
+
+const BACKSLASH = String.fromCharCode(92);
+const HIDDEN_POINTS = [
+  [0x0000, 0x001f], [0x007f, 0x009f], [0x00ad], [0x034f], [0x061c], [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180f],
+  [0x200b, 0x200f], [0x202a, 0x202e], [0x2060, 0x206f], [0x2800], [0x3164], [0xfe00, 0xfe0f], [0xfeff], [0xffa0], [0xe0000, 0xe007f],
+];
+const codePoint = (point) => `${BACKSLASH}u{${point.toString(16)}}`;
+const HIDDEN = new RegExp(`[${HIDDEN_POINTS.map(([from, to]) => (to ? `${codePoint(from)}-${codePoint(to)}` : codePoint(from))).join("")}]`, "gu");
+const STACKED_MARKS = /(\p{M}{2})\p{M}+/gu;
+const OVERSIZED = /[\u{fdfd}\u{12000}-\u{1254f}\u{a9c5}\u{102a}\u{0bf5}\u{0b9f}]/gu;
+const LABEL_SPACES = /\s+/gu;
+export const INVISIBLE_NAME = "(nom invisible)";
+
+export function cleanLabel(value, max = 32) {
+  const text = String(value ?? "")
+    .normalize("NFC")
+    .replace(HIDDEN, "")
+    .replace(STACKED_MARKS, "$1")
+    .replace(OVERSIZED, "□")
+    .replace(LABEL_SPACES, " ")
+    .trim();
+  const characters = [...text];
+  return characters.length > max ? `${characters.slice(0, max - 1).join("").trimEnd()}…` : text;
+}
+
+export function nameLabel(value, max = 32) {
+  return cleanLabel(value, max) || INVISIBLE_NAME;
+}

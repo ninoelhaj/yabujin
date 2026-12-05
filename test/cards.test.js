@@ -106,19 +106,5 @@ describe("thème rouge", () => {
     assert.equal(rows[0].user, "100000000000000009");
   });
 
-  it("montre les vraies images jointes aux notes, même si un fichier manque", async () => {
-    const folder = await mkdtemp(path.join(tmpdir(), "yabujin-notes-"));
-    try {
-      await sharp({ create: { width: 640, height: 400, channels: 3, background: "#3a7bd5" } }).png().toFile(path.join(folder, "a.png"));
-      const notes = [
-        { text: "avec image", authorName: "léa", at: Date.now() - 60_000, images: [{ file: "a.png" }, { file: "absente.png" }] },
-        { text: "sans image", authorName: "sam", at: Date.now(), images: [] },
-      ];
-      const payload = view.noteList("100000000000000001", "matcha", notes, "yabujin ", (file) => path.join(folder, file));
-      assert.deepEqual(payload.card.sections[0].rows[0].images, [path.join(folder, "a.png"), path.join(folder, "absente.png")]);
-      await landscape(payload.card);
-    } finally {
-      await rm(folder, { recursive: true, force: true });
-    }
-  });
+
 });

@@ -70,7 +70,6 @@ export const config = Object.freeze({
   dataDir: path.join(ROOT, "data"),
   profileDir: path.join(ROOT, "data", "profile"),
   databaseFile: path.join(ROOT, "data", "yabujin.db"),
-  noteMediaDir: path.join(ROOT, "data", "notes-media"),
   dashboard: Object.freeze({
     enabled: flag(env.DASHBOARD, true),
     port: boundedInteger(env.DASHBOARD_PORT, 7177, 65535),
@@ -81,7 +80,6 @@ export const config = Object.freeze({
     uploadDir: path.join(ROOT, "data", "envois"),
   }),
   legacyAccessFile: path.join(ROOT, "data", "access.json"),
-  legacyNotesFile: path.join(ROOT, "data", "notes.json"),
 
   discretion: Object.freeze({
     deleteCommands: flag(env.DELETE_COMMANDS, true),
@@ -115,9 +113,6 @@ export const config = Object.freeze({
     maxVolume: 200,
     idleLeaveSeconds: positive(env.IDLE_LEAVE_SECONDS, 120),
     aloneLeaveSeconds: positive(env.ALONE_LEAVE_SECONDS, 60),
-    maxNotesPerUser: positive(env.MAX_NOTES_PER_USER, 50),
-    maxNoteLength: positive(env.MAX_NOTE_LENGTH, 1000),
-    maxNoteImages: positive(env.MAX_NOTE_IMAGES, 4),
   }),
 
   tiktok: Object.freeze({

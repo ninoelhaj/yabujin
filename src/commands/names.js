@@ -17,14 +17,6 @@ function withCurrentNames(client, names, found) {
   return { ...found, people };
 }
 
-function pickOne(found) {
-  const exact = found.people.filter((person) => person.rank === 0);
-  if (exact.length === 1) {
-    return exact[0].userId;
-  }
-  return exact.length === 0 && found.total === 1 ? found.people[0].userId : null;
-}
-
 export const nameCommands = [
   {
     names: ["prevnames", "pn"],
@@ -42,41 +34,29 @@ export const nameCommands = [
     },
   },
   {
-    names: ["whowas", "ww", "qui"],
-    run(ctx) {
-      const { names, client } = ctx.app;
-      const query = ctx.args.replace(LEADING_AT, "").trim();
-      if (!query) {
-        return ctx.fail("Usage : whowas <pseudo>");
-      }
-      const found = names.search(query);
-      if (!found) {
-        return ctx.fail("Au moins 2 lettres pour chercher un pseudo.");
-      }
-      return ctx.reply(view.whowas(query, withCurrentNames(client, names, found), ctx.app.config.commandPrefix), READ_SECONDS);
-    },
-  },
-  {
-    names: ["info", "whois", "ui"],
+    names: ["info", "infos", "whois", "ui"],
     async run(ctx) {
       const { names, client, config } = ctx.app;
       let target = ctx.argv.length === 0 ? ctx.user.id : parseUserId(ctx.argv[0]);
+      let search = null;
       if (!target) {
         const query = ctx.args.replace(LEADING_AT, "").trim();
         const found = names.search(query);
         if (!found) {
-          return ctx.fail("Usage : info @user · info <id> · info <pseudo>");
+          return ctx.fail("Usage : info @user · info <id> · info <pseudo> (2 lettres au moins)");
         }
-        target = pickOne(found);
-        if (!target) {
-          return ctx.reply(view.whowas(query, withCurrentNames(client, names, found), ctx.app.config.commandPrefix), READ_SECONDS);
+        if (found.total === 0) {
+          return ctx.fail("Personne n'a porté ce nom devant le bot.");
         }
+        const ranked = withCurrentNames(client, names, found);
+        target = ranked.people[0].userId;
+        search = { query, total: ranked.total, capped: ranked.capped, people: ranked.people };
       }
       const person = await gatherPerson(ctx.app, target, ctx.message.guild ?? null);
       if (!person) {
         return ctx.fail("Introuvable : ni sur Discord, ni dans l'historique du bot.");
       }
-      return ctx.reply(view.person(person, config.commandPrefix), CARD_SECONDS);
+      return ctx.reply(view.person(person, config.commandPrefix, search), CARD_SECONDS);
     },
   },
   {

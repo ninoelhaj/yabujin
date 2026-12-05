@@ -62,7 +62,8 @@ function rich(segments) {
 
 function avatar(src, letter = "", size = 34) {
   const picture = image(src, "avatar");
-  const node = picture ?? add(el("span", "avatar"), letter ? document.createTextNode(letter) : icon("user"));
+  const initial = letter ? initialOf(letter) : "?";
+  const node = picture ?? add(el("span", "avatar"), initial !== "?" ? document.createTextNode(initial) : icon("user"));
   node.style.width = `${size}px`;
   node.style.height = `${size}px`;
   return node;
@@ -144,6 +145,17 @@ function stat({ label, value, note = "", iconName = "info", face = null, faceLet
   return add(panel, head, body);
 }
 
+function strip(stats) {
+  const panel = el("section", "panel strip");
+  panel.style.gridTemplateColumns = `repeat(${Math.max(1, stats.length)}, minmax(0, 1fr))`;
+  for (const item of stats) {
+    const visual = item.face !== undefined && (item.face || item.faceLetter) ? avatar(item.face, item.faceLetter, 40) : ring(item.iconName ?? "info", "gold");
+    const text = add(el("div", "row-main"), el("div", "strip-label", item.label), el("div", "strip-value", item.value), item.note ? el("div", "strip-note", item.note) : null);
+    panel.append(add(el("div", "strip-cell"), visual, text));
+  }
+  return panel;
+}
+
 function progressBlock(progress, width = 470) {
   if (!progress) return null;
   const block = el("div");
@@ -177,9 +189,312 @@ function span(node, value) {
   return node;
 }
 
+const GRAPH_KEYS = [
+  ["name", "names", "nom", "noms"],
+  ["server", "servers", "serveur", "serveurs"],
+  ["friend", "friends", "ami en commun", "amis en commun"],
+  ["twin", "twins", "même pseudo", "mêmes pseudos"],
+  ["account", "accounts", "compte lié", "comptes liés"],
+];
+
+function seeded(seedValue) {
+  let state = seedValue >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function loadPicture(src) {
+  const clean = safeImage(src);
+  if (!clean) return Promise.resolve(null);
+  const picture = new Image();
+  picture.src = clean;
+  return picture.decode().then(() => picture).catch(() => null);
+}
+
+const NODE_STYLE = {
+  self: { radius: 30, color: "#ff2a36", glow: "rgba(255, 31, 44, 0.85)", text: "#fbf3ea" },
+  name: { radius: 4.5, color: "#fbf3ea", glow: "rgba(255, 255, 255, 0.9)", text: "#fbf3ea" },
+  server: { radius: 14, color: "#e2b866", glow: "rgba(226, 184, 102, 0.85)", text: "#fbe6b4" },
+  friend: { radius: 11, color: "#7fd1ff", glow: "rgba(127, 209, 255, 0.85)", text: "#cfeeff" },
+  twin: { radius: 5.5, color: "#ff5a66", glow: "rgba(255, 90, 102, 0.9)", text: "#ff9aa3" },
+  account: { radius: 5, color: "#b9a6ff", glow: "rgba(185, 166, 255, 0.85)", text: "#ddd3ff" },
+  clan: { radius: 12, color: "#e2b866", glow: "rgba(226, 184, 102, 0.85)", text: "#fbe6b4" },
+};
+
+function legendOf(graph) {
+  const counts = graph?.counts ?? {};
+  return GRAPH_KEYS.filter(([, key]) => (counts[key] ?? 0) > 0).map(([kind, key, one, many]) => ({ kind, text: `${counts[key]} ${counts[key] > 1 ? many : one}` }));
+}
+
+function labelWidth(node) {
+  if (node.kind === "self") return 0;
+  const text = Math.min(150, Math.max([...String(node.label ?? "")].length * 7.2, [...String(node.sub ?? "")].length * 5.8));
+  return text + (NODE_STYLE[node.kind]?.radius ?? 5) + 16;
+}
+
+function layoutGraph(graph, width, height) {
+  const random = seeded(7331);
+  const centre = { x: width * 0.5, y: height * 0.52 };
+  const rx = width * 0.3;
+  const ry = height * 0.36;
+  const placed = new Map();
+  placed.set("self", { ...centre, angle: 0 });
+  const group = (kind) => graph.nodes.filter((node) => node.kind === kind);
+  const ring = (list, from, to, scale) => list.forEach((node, index) => {
+    const angle = list.length === 1 ? (from + to) / 2 : from + (index / (list.length - 1)) * (to - from);
+    const wobble = 1 + (random() - 0.5) * 0.1;
+    placed.set(node.id, { x: centre.x + Math.cos(angle) * rx * scale * wobble, y: centre.y + Math.sin(angle) * ry * scale * wobble, angle });
+  });
+  ring(group("name"), Math.PI * 1.32, Math.PI * 0.68, 0.8);
+  ring(group("server"), Math.PI * -0.34, Math.PI * 0.34, 0.8);
+  ring(group("friend"), Math.PI * 0.62, Math.PI * 0.38, 0.95);
+  ring([...group("account"), ...group("clan")], Math.PI * 1.4, Math.PI * 1.6, 0.92);
+  const owners = new Map();
+  for (const link of graph.links) {
+    if (link.kind === "same-name" && !owners.has(link.target)) owners.set(link.target, link.source);
+  }
+  const perName = new Map();
+  for (const [twin, owner] of owners) perName.set(owner, [...(perName.get(owner) ?? []), twin]);
+  for (const [owner, twins] of perName) {
+    const base = placed.get(owner);
+    if (!base) continue;
+    twins.forEach((twin, index) => {
+      const angle = base.angle + (index - (twins.length - 1) / 2) * 0.26;
+      placed.set(twin, { x: centre.x + Math.cos(angle) * rx * 1.42, y: centre.y + Math.sin(angle) * ry * 1.3, angle });
+    });
+  }
+  const nodes = graph.nodes.filter((node) => placed.has(node.id));
+  const sideOf = (node) => (placed.get(node.id).x >= centre.x ? 1 : -1);
+  const boxOf = (node) => {
+    const point = placed.get(node.id);
+    const reach = labelWidth(node);
+    const radius = NODE_STYLE[node.kind]?.radius ?? 5;
+    if (node.kind === "self") return { left: point.x - 36, right: point.x + 36, top: point.y - 36, bottom: point.y + 36 };
+    return sideOf(node) > 0
+      ? { left: point.x - radius, right: point.x + reach, top: point.y - 16, bottom: point.y + 16 }
+      : { left: point.x - reach, right: point.x + radius, top: point.y - 16, bottom: point.y + 16 };
+  };
+  const clamp = (node) => {
+    const point = placed.get(node.id);
+    const reach = labelWidth(node);
+    const radius = NODE_STYLE[node.kind]?.radius ?? 5;
+    point.x = sideOf(node) > 0 ? Math.min(width - 8 - reach, Math.max(centre.x + 44, point.x)) : Math.max(8 + reach, Math.min(centre.x - 44, point.x));
+    point.y = Math.max(radius + 52, Math.min(height - radius - 16, point.y));
+  };
+  for (const node of nodes) if (node.kind !== "self") clamp(node);
+  for (let step = 0; step < 160; step += 1) {
+    let moved = false;
+    for (let a = 0; a < nodes.length; a += 1) {
+      for (let b = a + 1; b < nodes.length; b += 1) {
+        const first = boxOf(nodes[a]);
+        const second = boxOf(nodes[b]);
+        const overlapX = Math.min(first.right, second.right) - Math.max(first.left, second.left);
+        const overlapY = Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top);
+        if (overlapX <= 0 || overlapY <= 0) continue;
+        moved = true;
+        const pointA = placed.get(nodes[a].id);
+        const pointB = placed.get(nodes[b].id);
+        const push = Math.min(overlapY, 12) / 2 + 0.5;
+        const direction = pointA.y <= pointB.y ? -1 : 1;
+        if (nodes[a].kind === "self") pointB.y += (pointB.y >= centre.y ? 1 : -1) * push * 2;
+        else if (nodes[b].kind === "self") pointA.y += (pointA.y >= centre.y ? 1 : -1) * push * 2;
+        else {
+          pointA.y += direction * push;
+          pointB.y -= direction * push;
+        }
+      }
+    }
+    for (const node of nodes) if (node.kind !== "self") clamp(node);
+    if (!moved) break;
+  }
+  return placed;
+}
+
+function initialOf(text) {
+  if (String(text ?? "") === "(nom invisible)") return "?";
+  const letter = [...String(text ?? "")].find((character) => /[\p{L}\p{N}]/u.test(character));
+  return letter ? letter.toLocaleUpperCase("fr-FR") : "?";
+}
+
+function fitText(ctx, text, maxWidth) {
+  const value = String(text ?? "");
+  if (ctx.measureText(value).width <= maxWidth) return value;
+  const characters = [...value];
+  while (characters.length > 1 && ctx.measureText(`${characters.join("")}…`).width > maxWidth) characters.pop();
+  return `${characters.join("").trimEnd()}…`;
+}
+
+function drawLabel(ctx, node, point, side, width) {
+  const style = NODE_STYLE[node.kind] ?? NODE_STYLE.name;
+  const gap = style.radius + 8;
+  const x = point.x + side * gap;
+  const room = Math.max(40, side > 0 ? width - x - 8 : x - 8);
+  ctx.textAlign = side > 0 ? "left" : "right";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.95)";
+  ctx.shadowBlur = 6;
+  ctx.fillStyle = style.text;
+  ctx.font = "600 12.5px Satoshi, 'Segoe UI', sans-serif";
+  ctx.fillText(fitText(ctx, node.label ?? "", room), x, node.sub ? point.y - 7 : point.y);
+  if (node.sub) {
+    ctx.fillStyle = "rgba(232, 217, 204, 0.72)";
+    ctx.font = "500 10.5px Satoshi, 'Segoe UI', sans-serif";
+    ctx.fillText(fitText(ctx, node.sub, room), x, point.y + 8);
+  }
+  ctx.shadowBlur = 0;
+}
+
+let sky = null;
+
+function paintSky(progress) {
+  if (!sky) return false;
+  const { ctx, width, height, graph, placed, pictures, stars, kinds } = sky;
+  const turn = progress * Math.PI * 2;
+  ctx.clearRect(0, 0, width, height);
+  ctx.lineWidth = 0.6;
+  for (const [from, to, strength] of sky.web) {
+    ctx.strokeStyle = `rgba(232, 217, 204, ${(strength * (0.75 + 0.25 * Math.sin(turn + from.phase))).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+  }
+  for (const star of stars) {
+    ctx.fillStyle = `rgba(251, 243, 234, ${(star.a * (0.55 + 0.45 * Math.sin(turn * star.twinkle + star.phase))).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  graph.links.forEach((link, index) => {
+    const from = placed.get(link.source);
+    const to = placed.get(link.target);
+    if (!from || !to) return;
+    const gradient = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+    gradient.addColorStop(0, NODE_STYLE[kinds.get(link.source)]?.glow ?? "rgba(255,255,255,0.6)");
+    gradient.addColorStop(1, NODE_STYLE[kinds.get(link.target)]?.glow ?? "rgba(255,255,255,0.6)");
+    ctx.strokeStyle = gradient;
+    ctx.globalAlpha = link.kind === "same-name" ? 0.7 : link.kind === "nickname" ? 0.38 : 0.5;
+    ctx.lineWidth = link.kind === "member" || link.kind === "friend" ? 1.4 : 1;
+    ctx.setLineDash(link.kind === "same-name" ? [4, 4] : link.kind === "nickname" ? [2, 5] : []);
+    ctx.lineDashOffset = -progress * 16;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const travel = (progress + (index * 0.137) % 1) % 1;
+    const x = from.x + (to.x - from.x) * travel;
+    const y = from.y + (to.y - from.y) * travel;
+    ctx.globalAlpha = 0.9 * Math.sin(Math.PI * travel);
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = NODE_STYLE[kinds.get(link.target)]?.glow ?? "#ffffff";
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  });
+  ctx.globalAlpha = 1;
+  const centre = placed.get("self");
+  graph.nodes.forEach((node, index) => {
+    const point = placed.get(node.id);
+    if (!point) return;
+    const style = NODE_STYLE[node.kind] ?? NODE_STYLE.name;
+    const picture = pictures.get(node.id);
+    const pulse = 0.5 + 0.5 * Math.sin(turn + index * 0.9);
+    ctx.shadowColor = style.glow;
+    ctx.shadowBlur = (node.kind === "self" ? 22 : 8) + pulse * (node.kind === "self" ? 16 : 10);
+    ctx.fillStyle = style.color;
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, style.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    if (picture) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, style.radius - 2, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(picture, point.x - style.radius + 2, point.y - style.radius + 2, (style.radius - 2) * 2, (style.radius - 2) * 2);
+      ctx.restore();
+      ctx.strokeStyle = node.kind === "self" ? "#ffffff" : style.color;
+      ctx.lineWidth = node.kind === "self" ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, style.radius - 1, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (style.radius >= 10) {
+      ctx.fillStyle = "#1a0b02";
+      ctx.font = "700 12px Satoshi, 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(initialOf(node.label), point.x, point.y + 0.5);
+    }
+    if (node.kind === "self") {
+      ctx.save();
+      ctx.translate(point.x, point.y);
+      ctx.rotate(turn);
+      ctx.strokeStyle = "rgba(226, 184, 102, 0.85)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, style.radius + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.setLineDash([]);
+    } else {
+      drawLabel(ctx, node, point, point.x >= centre.x ? 1 : -1, width);
+    }
+  });
+  return true;
+}
+
+async function drawConstellation(host, graph) {
+  const width = host.clientWidth;
+  const height = host.clientHeight;
+  const ratio = window.devicePixelRatio || 1;
+  const surface = document.createElement("canvas");
+  surface.width = Math.round(width * ratio);
+  surface.height = Math.round(height * ratio);
+  surface.style.width = `${width}px`;
+  surface.style.height = `${height}px`;
+  host.append(surface);
+  const ctx = surface.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const random = seeded(2026);
+  const stars = Array.from({ length: 110 }, () => ({ x: random() * width, y: random() * height, r: 0.4 + random() * 1.2, a: 0.15 + random() * 0.45, twinkle: 1 + Math.floor(random() * 3), phase: random() * Math.PI * 2 }));
+  const web = [];
+  for (const star of stars) {
+    stars
+      .map((other) => ({ other, d: Math.hypot(other.x - star.x, other.y - star.y) }))
+      .filter((entry) => entry.d > 0 && entry.d < 70)
+      .sort((left, right) => left.d - right.d)
+      .slice(0, 2)
+      .forEach(({ other, d }) => web.push([star, other, 0.12 * (1 - d / 70)]));
+  }
+  if (!graph || graph.nodes.length <= 1) {
+    sky = { ctx, width, height, graph: { nodes: [], links: [] }, placed: new Map(), pictures: new Map(), stars, web, kinds: new Map() };
+    paintSky(0);
+    ctx.fillStyle = "rgba(232, 217, 204, 0.7)";
+    ctx.font = "500 14px Satoshi, 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Aucune relation connue pour l'instant", width / 2, height / 2);
+    sky = null;
+    return null;
+  }
+  const placed = layoutGraph(graph, width, height);
+  const pictures = new Map(await Promise.all(graph.nodes.filter((node) => node.icon).map(async (node) => [node.id, await loadPicture(node.icon)])));
+  sky = { ctx, width, height, graph, placed, pictures, stars, web, kinds: new Map(graph.nodes.map((node) => [node.id, node.kind])) };
+  paintSky(0);
+  const box = host.getBoundingClientRect();
+  return { x: Math.floor(box.left), y: Math.floor(box.top), width: Math.ceil(box.width), height: Math.ceil(box.height) };
+}
+
+window.renderSky = (progress) => paintSky(progress);
+
 const LAYOUTS = {
   listen(model) {
-    const grid = board("repeat(4, minmax(0, 1fr))", "minmax(0, 1fr) 168px");
+    const grid = board("minmax(0, 1fr)", "minmax(0, 1fr) 116px");
     const top = hero({
       kickerText: model.kicker,
       title: model.title,
@@ -189,7 +504,7 @@ const LAYOUTS = {
       size: model.titleSize,
       extra: [progressBlock(model.progress), transport(model.pending)],
     });
-    add(grid, span(top.panel, "1 / -1"), ...model.stats.map(stat));
+    add(grid, top.panel, strip(model.stats));
     root.append(grid);
     fitTitle(top.heading, 34);
     placeBrush(top.panel, top.artWidth);
@@ -198,9 +513,9 @@ const LAYOUTS = {
   queue(model) {
     const grid = board("minmax(0, 1fr)", "300px minmax(0, 1fr)");
     const top = hero({ kickerText: model.kicker, title: model.title, lead: model.lead, art: model.art, cover: Boolean(model.art), size: model.titleSize, artWidth: 50, extra: [progressBlock(model.progress), transport(model.pending)] });
-    const table = el("section", "panel flame pad");
-    const head = add(el("div", "card-head"), el("div", "card-title", model.heading), ring("playlist"));
-    const list = el("div", "list");
+    const table = el("section", "panel pad lacquer");
+    const head = add(el("div", "card-head"), el("div", "card-title", model.heading), ring("playlist", "gold"));
+    const list = el("div", "list next-up");
     add(table, head, list);
     add(grid, top.panel, table);
     root.append(grid);
@@ -239,71 +554,73 @@ const LAYOUTS = {
     }
   },
 
-  person(model) {
-    const grid = board("minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr)", "250px minmax(0, 1fr)");
+  async person(model) {
+    const grid = board("minmax(0, 1.5fr) minmax(0, 1fr)", "236px minmax(0, 1fr)");
     const panel = el("section", "panel hero");
-    const artBox = add(el("div", "hero-art"), image(model.banner) ?? image(DECOR + "grues.webp"));
-    artBox.style.width = "40%";
-    const face = avatar(model.avatar, (model.name ?? "?").slice(0, 1).toUpperCase(), 170);
+    const artBox = add(el("div", "hero-art"), image(DECOR + "grues.webp"));
+    artBox.style.width = "34%";
+    const face = avatar(model.avatar, (model.name ?? "?").slice(0, 1).toUpperCase(), 150);
     face.style.borderWidth = "3px";
     face.style.boxShadow = "0 0 40px rgba(255, 31, 44, 0.45)";
-    face.style.fontSize = "64px";
+    face.style.fontSize = "56px";
     const name = el("h1", "title", model.name);
     name.style.margin = "0";
-    name.style.fontSize = "64px";
+    name.style.fontSize = "60px";
     name.style.webkitLineClamp = "1";
-    name.dataset.fit = "64";
-    const nameRow = add(el("div"), name, model.tag ? el("span", "gold-chip", model.tag) : null);
-    nameRow.style.cssText = "display: flex; align-items: center; gap: 16px; margin-top: 10px; min-width: 0;";
+    name.dataset.fit = "60";
+    const badges = model.badges.length ? add(el("div", "badges"), ...model.badges.map((src) => image(src))) : null;
+    const nameRow = add(el("div", "name-row"), name, model.tag ? el("span", "gold-chip", model.tag) : null, badges);
     const facts = add(el("div", "facts"), ...model.facts.map((fact) => add(el("div", "fact"), el("b", "", fact.value), el("span", "", fact.label))));
-    const text = add(el("div", "hero-text"), kicker(model.kicker), nameRow, model.handle ? add(el("div", "lead"), rich(model.handle)) : null, facts);
+    const text = add(el("div", "hero-text"), kicker(model.kicker), nameRow, model.handle ? el("div", "lead", model.handle) : null, facts);
     text.style.paddingLeft = "0";
-    const inner = add(el("div"), face, text);
-    inner.style.cssText = "position: relative; z-index: 3; display: flex; align-items: center; gap: 30px; padding: 0 34px; min-width: 0;";
+    const inner = add(el("div", "person-head"), face, text);
     add(panel, artBox, inner, el("div", "brush", "YABUJIN"));
-    const names = el("section", "panel flame pad");
+
+    const sky = el("section", "panel sky");
+    const legend = add(el("div", "legend"), ...legendOf(model.graph).map((item) => add(el("span", `key ${item.kind}`), el("i"), document.createTextNode(item.text))));
+    const canvasBox = el("div", "sky-canvas");
+    add(sky, canvasBox, legend);
+
+    const side = el("div", "side");
+    const names = el("section", "panel pad lacquer");
     const nameList = el("div", "list");
-    add(names, add(el("div", "card-head"), el("div", "card-title", "Noms portés"), ring("history")), nameList);
-    const shared = el("section", "panel pad");
-    const serverList = el("div", "list");
-    add(shared, add(el("div", "card-head"), el("div", "card-title", "En commun"), ring("server")), serverList);
-    const usage = el("section", "panel pad");
-    const usageList = el("div", "list");
-    add(usage, add(el("div", "card-head"), el("div", "card-title", "Avec le bot"), ring("terminal")), usageList);
-    if (model.note) {
-      const note = add(el("div"), kicker(`Dernière note · ${model.note.when}`), el("div", "", `« ${model.note.text} »`));
-      note.style.cssText = "flex: none; margin-top: 10px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.16);";
-      note.lastChild.style.cssText = "margin-top: 8px; color: var(--soft); font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;";
-      note.firstChild.querySelector("img")?.remove();
-      note.firstChild.style.fontSize = "10.5px";
-      usage.append(note);
-    }
-    add(grid, span(panel, "1 / -1"), names, shared, usage);
+    add(names, add(el("div", "card-head"), el("div", "card-title", "Noms portés"), ring("history", "gold")), nameList);
+    const lower = el("section", "panel pad lacquer");
+    const lowerList = el("div", "list");
+    const lowerTitle = model.search ? `Recherche « ${model.search.query} »` : "Avec le bot";
+    add(lower, add(el("div", "card-head"), add(el("div", "row-main"), el("div", "card-title", lowerTitle), model.search ? el("div", "card-sub", `${model.search.total} résultat${model.search.total === "1" ? "" : "s"}`) : null), ring(model.search ? "search" : "terminal", "gold")), lowerList);
+    add(side, names, lower);
+
+    add(grid, span(panel, "1 / -1"), sky, side);
     root.append(grid);
     fitTitle(name, 34);
-    placeBrush(panel, 40);
+    placeBrush(panel, 34);
     const brush = panel.querySelector(".brush");
     if (brush) text.style.maxWidth = `${Math.max(300, brush.offsetLeft - face.offsetWidth - 84)}px`;
+
     fitList(nameList, model.timeline.map((entry, index) => add(el("div", "row"), el("span", "rank", `#${index + 1}`),
       add(el("div", "row-main"), add(el("div", "row-name"), rich(entry.value)), el("div", "row-sub", entry.label ?? "")),
       el("div", "row-end", entry.detail ?? ""))), (count) => `+${count + (model.hiddenNames ?? 0)} autres noms`);
-    const servers = model.servers.map((server) => add(el("div", "row"), image(server.icon, "avatar") ?? add(el("span", "ring"), document.createTextNode((server.name ?? "?").slice(0, 1).toUpperCase())),
-      add(el("div", "row-main"), el("div", "row-name", server.name), server.detail ? el("div", "row-sub", server.detail) : null)));
-    if (!servers.length) servers.push(el("div", "row-sub", "Aucun serveur visible"));
-    fitList(serverList, servers, (count) => `+${count + (model.moreServers ?? 0)} de plus`);
-    if (model.moreServers > 0 && !serverList.querySelector(".more")) serverList.append(el("div", "more", `+${model.moreServers} de plus`));
-    const peak = Math.max(1, ...model.activity.map((item) => item.uses));
-    const usageRows = model.activity.map((item) => {
-      const bar = el("div", "bar");
-      const fill = el("span");
-      fill.style.width = `${Math.round((item.uses / peak) * 100)}%`;
-      bar.append(fill);
-      const row = add(el("div", "row"), el("span", "row-name", item.command), bar, el("span", "row-end", item.uses));
-      row.firstChild.style.width = "64px";
-      return row;
-    });
-    if (!usageRows.length) usageRows.push(el("div", "row-sub", "Aucune commande pour l'instant"));
-    fitList(usageList, usageRows, (count) => `+${count} de plus`);
+    if (model.search) {
+      fitList(lowerList, model.search.rows.map((row) => add(el("div", `row${row.chosen ? " chosen" : ""}`), el("span", "rank word", row.rank),
+        avatar(row.avatar, (row.name ?? "?").slice(0, 1).toUpperCase(), 30),
+        add(el("div", "row-main"), el("div", "row-name", row.name), el("div", "row-sub", row.match)),
+        el("div", "row-end", row.seen))), (count) => `+${count} de plus`);
+    } else {
+      const peak = Math.max(1, ...model.activity.map((item) => item.uses));
+      const usageRows = model.activity.map((item) => {
+        const bar = el("div", "bar");
+        const fill = el("span");
+        fill.style.width = `${Math.round((item.uses / peak) * 100)}%`;
+        bar.append(fill);
+        const row = add(el("div", "row"), el("span", "row-name", item.command), bar, el("span", "row-end", item.uses));
+        row.firstChild.style.width = "64px";
+        return row;
+      });
+      if (!usageRows.length) usageRows.push(el("div", "row-sub", "Aucune commande pour l'instant"));
+      fitList(lowerList, usageRows, (count) => `+${count} de plus`);
+    }
+    animationRegion = await drawConstellation(canvasBox, model.graph);
   },
 
   generic(model) {
@@ -384,20 +701,24 @@ window.setIcons = (icons) => {
   return ICONS.size;
 };
 
+let animationRegion = null;
+
 window.draw = async (model) => {
+  animationRegion = null;
+  sky = null;
   document.body.classList.remove("overlay", "toast-mode");
   root.replaceChildren();
   const layout = LAYOUTS[model?.layout];
   if (!layout) throw new Error(`mise en page inconnue : ${model?.layout}`);
   await document.fonts.ready;
-  layout(model);
+  await layout(model);
   await settle();
   for (const heading of root.querySelectorAll(".title")) fitTitle(heading, 28);
   if (model.layout === "toast") {
     const rect = root.firstElementChild.getBoundingClientRect();
     return { width: Math.ceil(rect.width), height: Math.ceil(rect.height) };
   }
-  return { width: W, height: H };
+  return { width: W, height: H, region: animationRegion };
 };
 
 let seed = 2026;

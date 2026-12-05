@@ -27,8 +27,9 @@ describe("thème laque", () => {
     assert.equal((await modelOf(view.help("yabujin ", true, 100).card, context)).layout, "help");
     assert.equal((await modelOf(view.error("Lien refusé").card, context)).layout, "toast");
     assert.equal((await modelOf(view.status({ uptime: 93_000, ping: 42, memory: 212, playing: false, queued: 0, volume: 60, whitelist: 2, blacklist: 0 }).card, context)).layout, "generic");
-    const notes = await modelOf(view.noteList("100000000000000001", "matcha", [{ text: "salut", authorName: "owner", at: Date.now(), images: [] }], "yabujin ", () => null).card, context);
-    assert.equal(notes.title.includes("<@"), false, "les mentions du titre sont résolues en @pseudo");
+    const names = await modelOf(view.prevnames("100000000000000001", [{ kind: "username", scope: "", scopeName: null, value: "matcha", firstSeen: Date.now() - 1000, lastSeen: Date.now() }]).card, context);
+    assert.equal(names.title.includes("<@"), false, "les mentions du titre sont résolues en @pseudo");
+    assert.equal(names.title, "@matcha");
   });
 
   it("ne pose du HTML que pour ses propres icônes", () => {
