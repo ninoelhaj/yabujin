@@ -82,6 +82,10 @@ const TOAST_WORDS = Object.freeze({
 });
 const TOAST_LABELS = new Map(Object.entries(ICON).map(([key, icon]) => [icon, TOAST_WORDS[key] ?? "Info"]));
 const TOAST_KEYS = new Map(Object.entries(ICON).map(([key, icon]) => [icon, key]));
+
+export function toastLabelOf(icon) {
+  return { word: TOAST_LABELS.get(icon) ?? "Info", glyph: glyphForToast(TOAST_KEYS.get(icon)) };
+}
 const NOTE_IMAGE_PIXELS = 100_000_000;
 
 const THORNS_SHARE = 0.9;
@@ -383,7 +387,7 @@ async function tile(source, size, { radius = 9, tone = true } = {}) {
   }
 }
 
-async function localImage(file) {
+export async function localImage(file) {
   if (!file) {
     return null;
   }
@@ -502,7 +506,7 @@ async function mesh(width, height, preset, seed) {
   return sharp(tiny).resize(deviceSize(width), deviceSize(height), { kernel: "cubic" }).png().toBuffer();
 }
 
-async function fetchImage(url) {
+export async function fetchImage(url) {
   if (!url) {
     return null;
   }
@@ -527,7 +531,7 @@ async function albumArt(hint, thumbnail) {
   return url ? fetchImage(url) : null;
 }
 
-async function coverOf(card) {
+export async function coverOf(card) {
   const [album, thumbnail] = await Promise.all([albumArt(card.albumHint, card.thumbnail), sharpestImage(card.thumbnail)]);
   if (album) {
     return { image: album, real: true };
@@ -1120,7 +1124,7 @@ function commandMarkupPlain(command) {
   return rest.length ? `**${name}** ${rest.join(" ")}` : `**${name}**`;
 }
 
-function artistOf(hint) {
+export function artistOf(hint) {
   if (!hint) {
     return "";
   }

@@ -63,6 +63,41 @@ export function markupFrom(markdown, context, theme) {
   return output + escapeMarkup(text.slice(last)).replace(/\u200b/g, "");
 }
 
+export function segmentsFrom(markdown, context) {
+  const text = String(markdown ?? "");
+  const segments = [];
+  const push = (value) => {
+    const clean = String(value ?? "").replace(/\u200b/g, "");
+    if (clean) {
+      segments.push({ text: clean });
+    }
+  };
+  let last = 0;
+  for (const match of text.matchAll(TOKEN)) {
+    push(text.slice(last, match.index));
+    last = match.index + match[0].length;
+    const [, escaped, inline, bold, italic, mention, stamp, style, label] = match;
+    if (escaped) {
+      push(escaped);
+    } else if (inline !== undefined) {
+      segments.push({ code: inline });
+    } else if (bold !== undefined) {
+      segments.push({ bold: segmentsFrom(bold, context) });
+    } else if (italic !== undefined) {
+      segments.push({ italic: segmentsFrom(italic, context) });
+    } else if (mention) {
+      segments.push({ mention: String(context?.nameOf?.(mention) ?? "user") });
+    } else if (stamp) {
+      const time = Number(stamp) * 1000;
+      push(style === "R" || !style ? relative(time) : absolute(time));
+    } else if (label !== undefined) {
+      segments.push({ link: label });
+    }
+  }
+  push(text.slice(last));
+  return segments;
+}
+
 export function plainFrom(markdown, context) {
   return String(markdown ?? "").replace(TOKEN, (_, escaped, inline, bold, italic, mention, stamp, style, label) => {
     if (escaped) {

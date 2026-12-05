@@ -70,7 +70,7 @@ export function createPreviews({ assetsDir, context }) {
       if (!THEMES.includes(name)) return null;
       return cached(`theme:${name}`, async () => {
         const base = cardContext();
-        const still = await renderCard(sampleCard(base.selfId?.()), { ...base, theme: name });
+        const still = await renderCard(sampleCard(base.selfId?.()), { ...base, theme: name, animate: false });
         return sharp(still).resize({ width: 1200, withoutEnlargement: true }).webp({ quality: 88 }).toBuffer();
       });
     },

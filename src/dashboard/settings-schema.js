@@ -1,4 +1,4 @@
-export const THEMES = ["rouge", "profil", "retro", "givre", "givre-simple", "terminal", "neon", "polaris", "aurore", "blizzard", "minuit", "cristal", "sang"];
+export const THEMES = ["laque", "rouge", "profil", "retro", "givre", "givre-simple", "terminal", "neon", "polaris", "aurore", "blizzard", "minuit", "cristal", "sang"];
 
 const SNOWFLAKE = /^\d{15,21}$/;
 const STATUS_EMOJI = /^(?:<a?:\w{2,32}:\d{17,20}>|[^\p{L}\p{N}<>:\s]{1,16})$/u;
@@ -42,7 +42,7 @@ export const FIELDS = [
       { value: "text", label: "Texte NFO", hint: "34 colonnes, couleurs ANSI", preview: "nfo" },
     ],
   },
-  { key: "REPLY_THEME", category: "replies", label: "Thème des cartes", help: "Aperçus dessinés en direct par le bot avec une vraie carte « lecture en cours ». Rouge : cartes paysage qui remplissent le cadre Discord.", type: "enum", default: "rouge", display: "gallery", options: THEMES.map((value) => ({ value, label: value, preview: `theme:${value}` })) },
+  { key: "REPLY_THEME", category: "replies", label: "Thème des cartes", help: "Aperçus dessinés en direct par le bot avec une vraie carte « lecture en cours ». Laque : le style du dashboard (noir, or, cartes rouges) avec des pétales animés, dessiné par Edge. Rouge : cartes paysage fixes.", type: "enum", default: "laque", display: "gallery", options: THEMES.map((value) => ({ value, label: value, preview: `theme:${value}` })) },
   {
     key: "REPLY_ANIMATION", category: "replies", label: "Animation", help: "Les thèmes rouge et retro ne s'animent jamais.", type: "enum", default: "readme", display: "cards",
     options: [

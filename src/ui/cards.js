@@ -4,9 +4,10 @@ import { logo, markupFrom, picture, pill, text } from "./draw.js";
 import { renderProfileCard } from "./profile-card.js";
 import { renderRetroCard } from "./retro-card.js";
 import { themeOf } from "./themes.js";
+import { renderLaqueCard } from "./laque/engine.js";
 import { renderRougeCard } from "./rouge-card.js";
 
-export const STILL_THEMES = new Set(["retro", "rouge"]);
+export const STILL_THEMES = new Set(["retro", "rouge", "laque"]);
 export const PROFILE_THEMES = new Set(["profil", "rouge"]);
 
 const WIDTH = 880;
@@ -322,7 +323,15 @@ async function terminalLayout(card, context, theme) {
   return finish(theme, WIDTH, height, tone, layers);
 }
 
-export function renderCard(card, context) {
+export async function renderCard(card, context) {
+  if (context.theme === "laque") {
+    try {
+      return await renderLaqueCard(card, context, { animated: context.animate !== false });
+    } catch (error) {
+      context.onRenderError?.(error);
+      return renderRougeCard(card, context);
+    }
+  }
   if (context.theme === "rouge" || (card.kind === "person" && card.person)) {
     return renderRougeCard(card, context);
   }

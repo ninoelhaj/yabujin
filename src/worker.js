@@ -52,6 +52,10 @@ export function createWorker({ index, token, shared, encoder, profile, rescue })
 
   const cardContext = {
     theme: config.replyTheme,
+    animate: config.replyAnimation !== "off",
+    onRenderError(error) {
+      rescue("cartes laque", error);
+    },
     prefix: config.commandPrefix,
     profile: () => profile.current,
     nameOf(id) {

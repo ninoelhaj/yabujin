@@ -32,6 +32,7 @@ import { AccessControl } from "./security/access.js";
 import { SpamGuard } from "./security/guard.js";
 import { warmAnimations } from "./ui/animate.js";
 import { PROFILE_THEMES, STILL_THEMES } from "./ui/cards.js";
+import { closeLaque, laqueAvailable, warmLaque } from "./ui/laque/engine.js";
 import { loadPage, pageReady } from "./ui/page-card.js";
 import { OwnerConsole } from "./ui/console.js";
 import { createWorker } from "./worker.js";
@@ -159,6 +160,17 @@ const tiktok = new TikTokCatalog({ db, sources: config.tiktok.sources, maxSecond
 const shared = { config, resolver, tiktok, access, guard, notes, names, usage, screen, fleet, report: (kind, error) => rescue(kind, error) };
 const route = createRouter(shared, [...playbackCommands, ...noteCommands, ...nameCommands, ...adminCommands]);
 
+if (config.replyStyle === "image" && config.replyTheme === "laque") {
+  const warming = Date.now();
+  if (!laqueAvailable()) {
+    screen.step("cartes", "warn", "Edge ou Chrome introuvable : cartes rouges fixes à la place du thème laque");
+  } else {
+    warmLaque({ animated: config.replyAnimation !== "off" })
+      .then(() => screen.event("ok", "cartes", "thème laque prêt", `${((Date.now() - warming) / 1000).toFixed(1)} s`))
+      .catch((error) => rescue("cartes laque", error));
+  }
+}
+
 if (config.replyStyle === "image" && !STILL_THEMES.has(config.replyTheme) && config.replyAnimation !== "off") {
   const warming = Date.now();
   const readme = config.replyAnimation === "readme" && pageReady();
@@ -264,6 +276,7 @@ async function shutdown(code = 0) {
   screen.info("Nettoyage des messages et sauvegarde…");
   try {
     resolver.stop();
+    closeLaque();
     await Promise.race([
       Promise.allSettled([dashboard?.stop(), ...fleet.workers.map((worker) => worker.stop()), access.flush(), notes.flush()]),
       new Promise((resolve) => setTimeout(resolve, SHUTDOWN_WAIT_MS)),

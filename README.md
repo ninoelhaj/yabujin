@@ -449,7 +449,8 @@ Le thème se choisit avec `REPLY_THEME` :
 | Thème | Style |
 |---|---|
 | `retro` | Lecteur rétro en métal brossé avec écran bordeaux, onglets par famille de commandes et progression de la file. Cartes WebP statiques. |
-| `rouge` (défaut) | Cartes paysage noires et rouges qui remplissent le cadre Discord (format 550×350 de l'aperçu Discord, dessinées en 2400×1528). Panneaux arrondis à liseré rouge vif, dégradés rouge et noir, grain fin, photos virées au rouge, tableaux numérotés `#1 #2`, lignes de stats, texte vertical et icône ≡. Titres en Clash Display, textes en Satoshi. Cartes WebP statiques. |
+| `laque` (défaut) | Le style du dashboard : laque noire, or et cartes rouges. Chaque carte a un grand bandeau noir avec un titre en serif doré, ton image (grues ou prunier, ou la vraie pochette du son) coupée en diagonale par un filet d'or et YABUJIN écrit à la verticale en or, puis des cartes rouges ou noires à liseré vif (Clash Display, Satoshi). Des pétales rouges bordés d'or tombent et une poussière dorée scintille : la carte part en **WebP animé** (36 images, boucle de 4 s, 1500×955, 2 à 3 Mo, environ 5 s de calcul pour une grande carte, 0,3 s pour un bandeau). Avec `REPLY_ANIMATION=off`, elle part en PNG fixe transparent (0,7 s). Voir « Thème laque » plus bas. |
+| `rouge` | Cartes paysage noires et rouges qui remplissent le cadre Discord (format 550×350 de l'aperçu Discord, dessinées en 2400×1528). Panneaux arrondis à liseré rouge vif, dégradés rouge et noir, grain fin, photos virées au rouge, tableaux numérotés `#1 #2`, lignes de stats, texte vertical et icône ≡. Titres en Clash Display, textes en Satoshi. Cartes WebP statiques. |
 | `profil` | Calqué sur la page de profil Discord du compte : sa vraie bannière, son avatar en disque avec pastille de statut (vert, jaune pour un avertissement, rouge pour une erreur), nom et pseudo, onglet souligné, dégradé de son thème de profil (noir vers bleu acier), encadrés façon « Note » et boutons gris. La musique s'affiche comme une activité Discord (pochette avec badge du logo, titre, durée, barre de progression), l'aide et les prevnames passent sur deux colonnes, l'avatar de la personne accompagne « demandé par » et une neige légère tombe sur la bannière |
 | `givre` | Givre amélioré : cristaux de glace qui poussent depuis les coins, titres en dégradé blanc vers cyan, pastilles hexagonales, séparateur scintillant, barre de progression lumineuse, logo cerclé, liseré de lumière sur le bord |
 | `givre-simple` | L'ancien givre, plus sobre : nuit glacée, flocons, liseré cyan vers blanc, titres en Bahnschrift |
@@ -512,6 +513,13 @@ Sécurités :
 - Les cartes en MP restent au moins 60 s avant de s'effacer.
 
 Le compte n'accepte jamais une demande d'ami tout seul : c'est à un owner de le faire.
+
+**Thème laque (par défaut, `REPLY_THEME=laque`).** Les cartes sont dessinées en HTML, avec le même CSS que le dashboard, par un Edge (ou Chrome) invisible que le bot garde ouvert. Rien à installer : Edge est fourni avec Windows.
+- **Sûr** : le navigateur n'a aucun accès réseau (toutes les adresses sont bloquées), les images (pochettes, avatars, icônes de serveur) sont téléchargées par le bot avec ses protections habituelles puis données à la page, et tous les textes venus de Discord sont posés comme du texte, jamais comme du HTML. Le seul HTML injecté vient des icônes du bot.
+- **Mises en page** : lecture (bandeau avec pochette, progression, boutons, 4 cartes Source, Volume, File, Demandé par), file (bandeau du titre en cours + liste des suivants avec pochettes et avatars), aide (bandeau « Commandes » + une colonne par famille), fiche (avatar, nom en or, pastille OWNER, chiffres, noms portés, serveurs en commun, usage du bot, dernière note), listes et notes (bandeau + tableau avec avatars et images), état (tuiles avec jauge pour les pourcentages), et les bandeaux courts (ajouté, erreur…). Les listes trop longues passent en version serrée puis se terminent par « +N de plus », sans jamais couper un texte.
+- **Pétales** : calculés une seule fois au démarrage (36 images), puis posés sur chaque carte, seulement sur les panneaux. Chaque pétale apparaît, descend et s'efface : la boucle de 4 s ne saute jamais.
+- **Images de fond** : `src/dashboard/web/decor/grues.webp` et `prunier.webp` (tes images, gardées hors du dépôt). Sans elles, le bandeau garde son fond rouge.
+- **Secours** : si Edge et Chrome sont absents, la console le dit au démarrage et les cartes partent dans le thème rouge fixe. Si un dessin plante, la carte part aussi en thème rouge. Le navigateur est fermé à l'arrêt du bot.
 
 **Réponses en page README (par défaut, `REPLY_ANIMATION=readme`).** Chaque réponse est la page du README en animation, en format paysage pour que Discord l'affiche en grand (il limite la hauteur des images à environ 350 pixels) :
 - à gauche : le logo YABUJIN au U doré, le Draco et le mille-pattes qui se balade, les gants rouges, et le titre de la réponse écrit sur le ruban doré ;
@@ -749,7 +757,7 @@ Les tokens donnent un accès complet aux comptes : ne les partage jamais et gard
 | `PRESENCE_EMOJI` | 🩸 | Emoji devant le statut perso : un emoji normal, ou un emoji de serveur `<:nom:id>` (Nitro obligatoire, sinon retour au 🩸) |
 | `PRESENCE_APP_ID` | vide | Identifiant d'une application Discord « Yabujin » : pochettes et bouton dans la présence |
 | `REPLY_ANIMATION` | `readme` | `readme` : chaque réponse est la page du README animée. `mille-pattes` : cartes du thème avec le mille-pattes au Draco. `off` : cartes fixes |
-| `REPLY_THEME` | `rouge` | Thème des cartes : `rouge`, `profil`, `retro`, `givre`, `givre-simple`, `terminal`, `neon`, `polaris`, `aurore`, `blizzard`, `minuit`, `cristal`, `sang` |
+| `REPLY_THEME` | `laque` | Thème des cartes : `laque` (style du dashboard, animé), `rouge`, `profil`, `retro`, `givre`, `givre-simple`, `terminal`, `neon`, `polaris`, `aurore`, `blizzard`, `minuit`, `cristal`, `sang` |
 | `DELETE_COMMANDS` | `true` | Efface les commandes |
 | `REPLY_TTL_SECONDS` | `12` | Durée de vie des réponses |
 | `ERROR_TTL_SECONDS` | `8` | Durée de vie des erreurs |
@@ -835,6 +843,7 @@ npm test
 | `quran.test.js` | Mode Coran : demande lue (sourate, passage, récitateur, direct ; douâs et voix absentes refusées avec la raison), catalogue mp3quran (19 voix, dossiers bien formés, adresse du fichier, dossier ou numéro trafiqué refusé, minutage cohérent de Kursi et de la fin d'Al-Baqara, sourate absente jamais demandée), tirage et anti-redite, piste (durée sondée pour une sourate, coupe sans sonde pour un passage, fichier absent abandonné, sonde limitée au https), session (fichier absent, en erreur ou trop long sauté, dossiers effacés), filtre anti-magie et badge vérifié du direct KSA Qur'an TV, arrêt et annulation, vrai rendu ffmpeg : sourate en audio seul (fond, onde, barre), passage coupé au bon endroit, direct vertical |
 | `presence.test.js` | Emoji du statut : 🩸 par défaut, emoji normal accepté, emoji de serveur `<:nom:id>` (animé ou non) lu, texte ou code mal écrit refusé, même validation dans les réglages |
 | `console.test.js` | Console d'owner : aucune ligne plus large que la fenêtre (60, 78, 120, 200 colonnes), bandeau en cadre fermé aux lignes de même largeur, bandeau d'une ligne en fenêtre étroite, aucun code couleur hors terminal, lien du dashboard intact, caractères de contrôle neutralisés |
+| `laque.test.js` | Thème laque : Markdown découpé en morceaux sûrs (mentions, gras, code, balises HTML laissées en texte), bonne mise en page pour chaque carte, mentions résolues dans les titres, HTML injecté réservé aux icônes, vraie carte fixe en PNG transparent et vraie notification animée (sauté si Edge et Chrome sont absents) |
 | `petals.test.js` | Décor du dashboard : pétales qui tombent et poussière dorée qui monte, en quantité mesurée, rien qui bouge quand Windows demande moins d'animations, nettoyage |
 
 Les tests de rendu et d'extraction ont besoin de ffmpeg et du module Python yt-dlp : sans eux, ils sont sautés, pas en échec.
@@ -977,7 +986,9 @@ src/
     nfo.js              réponses texte au style NFO Scene (34 colonnes, CP437)
     cards.js            dessin des cartes image (carte ou terminal)
     themes.js           les 11 thèmes de cards.js : couleurs, polices, décors
-    rouge-card.js       thème rouge (défaut) et fiche info : panneaux rouge et noir, Clash Display et Satoshi
+    rouge-card.js       thème rouge (secours du thème laque) et fiche info : panneaux rouge et noir, Clash Display et Satoshi
+    laque/              thème laque : browser.js (Edge invisible piloté en local, sans réseau), page.html, page.css,
+                        page.js (mises en page et pétales), engine.js (données, images, capture, WebP animé)
     rouge-icons.js      icônes vectorielles du thème rouge et leur choix par commande, libellé ou bandeau
     retro-card.js       thème retro : lecteur en métal brossé
     profile-card.js     thème profil : bannière, avatar, dégradé du compte
