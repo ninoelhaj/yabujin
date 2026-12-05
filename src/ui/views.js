@@ -427,6 +427,14 @@ export const view = {
       ["prevnames @user", "tous les anciens pseudos"],
       ["pp [@user] [serveur]", "photo de profil en grand, envoyée en image (sans lien)"],
       ["banniere [@user]", "bannière du profil, envoyée en image"],
+      ["id [@user]", "ID et âge exact du compte"],
+      ["roles [@user]", "ses rôles sur ce serveur"],
+      ["serveur", "infos du serveur : membres, boosts, création"],
+      ["emoji <:emoji:>", "un emoji de serveur en grand, en fichier"],
+      ["couleur #e10613", "un carré de la couleur et son nom"],
+      ["whois exemple.fr · whois 1.1.1.1", "registre public d'un domaine ou d'une IP (sinon : fiche Discord)"],
+      ["dns exemple.fr", "enregistrements DNS d'un domaine"],
+      ["ip 1.1.1.1", "réseau, organisation et pays d'enregistrement"],
     ];
     const vault = [
       ["vault add <texte ou image>", "ranger dans ton coffre privé : texte ou image détecté tout seul (marche aussi sans le préfixe)"],
@@ -659,6 +667,69 @@ export const view = {
     const more = unlimited ? "" : contact ? ` · plus de place : contacte ${contact.name} (<@${contact.id}>)` : "";
     const custom = usage.custom && !unlimited ? " (place agrandie)" : "";
     return toast(ICON.shield, `${whose} : ${vaultRoom(usage, unlimited)}${custom} · ${plural(usage.items, "objet")}${more}`);
+  },
+
+  serverInfo(server) {
+    const title = clean(server.name, 60);
+    const chips = [plural(server.members, "membre"), server.boosts ? `${plural(server.boosts, "boost")} · niveau ${server.tier}` : "aucun boost"];
+    const subtitle = `créé le ${dayLabel(server.createdAt)} · ${ageLabel(server.createdAt)}`;
+    const fields = [
+      ["Membres", String(server.members)],
+      ["Salons", String(server.channels)],
+      ["Rôles", String(server.roles)],
+      ["Emojis", String(server.emojis)],
+      ["Boosts", server.boosts ? `${server.boosts} · niveau ${server.tier}` : "aucun"],
+      ["Créé le", dayLabel(server.createdAt)],
+      ["Propriétaire", server.ownerName ? clean(server.ownerName, 40) : "inconnu"],
+      ["ID", server.id],
+    ];
+    const body = fields.map(([label, value]) => `${label} : ${value}`);
+    if (server.description) body.push(clean(server.description, 160));
+    const text = plate({ name: "Serveur", title, label: subtitle, body, chips });
+    return reply(text, {
+      kicker: "Serveur",
+      command: "serveur",
+      title,
+      subtitle,
+      chips,
+      fields,
+      lead: server.description ? clean(server.description, 200) : null,
+    });
+  },
+
+  memberRoles({ name, roles, joinedAt }) {
+    const who = clean(name, 40);
+    if (roles.length === 0) {
+      return toast(ICON.shield, `**${who}** n'a aucun rôle sur ce serveur.`);
+    }
+    const shown = roles.slice(0, 20);
+    const rows = shown.map((role) => ({ text: clean(role.name, 40), meta: role.color ? role.color.toUpperCase() : "sans couleur" }));
+    const subtitle = [plural(roles.length, "rôle"), `plus haut : ${clean(roles[0].name, 30)}`, joinedAt ? `arrivé le ${dayLabel(joinedAt)}` : null].filter(Boolean).join(" · ");
+    const text = plate({ name: "Roles", title: who, label: subtitle, body: shown.map((role) => `${role.color ? role.color.toUpperCase() : "       "}  ${plain(role.name, 40)}`) });
+    return reply(text, {
+      kicker: "Rôles",
+      command: "roles",
+      title: who,
+      subtitle,
+      sections: [{ rows }],
+      footer: roles.length > shown.length ? `+${roles.length - shown.length} autres rôles` : null,
+    });
+  },
+
+  lookup({ kicker, command, title, subtitle, fields }) {
+    const shown = fields.map(([label, value]) => [label, code(plain(String(value), 120))]);
+    const text = [`${divider(kicker)} · ${code(plain(title, 80))}`, `-# ${subtitle}`, ...shown.map(([label, value]) => `> **${label}** · ${value}`)].join("\n").slice(0, 1990);
+    return reply(text, {
+      kicker,
+      command,
+      title: plain(title, 80),
+      subtitle,
+      fields: fields.map(([label, value]) => [label, plain(String(value), 120)]),
+    });
+  },
+
+  accountId({ id, name, createdAt }) {
+    return toast(ICON.shield, `**${clean(name, 40)}** · ID ${code(id)} · compte créé le ${dayLabel(createdAt)} (${ageLabel(createdAt)})`);
   },
 
   prevnames(targetId, entries) {

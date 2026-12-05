@@ -35,7 +35,7 @@ export const nameCommands = [
     },
   },
   {
-    names: ["info", "infos", "whois", "ui"],
+    names: ["info", "infos", "ui"],
     async run(ctx) {
       const { names, client, config } = ctx.app;
       let target = ctx.argv.length === 0 ? (await repliedUserId(ctx)) ?? ctx.user.id : parseUserId(ctx.argv[0]);

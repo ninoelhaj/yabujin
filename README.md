@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.13-b3122b?style=flat-square&logo=nodedotjs&logoColor=white&labelColor=5c0614" alt="Node 22.13 ou plus">
   <img src="https://img.shields.io/badge/discord-selfbot-b3122b?style=flat-square&logo=discord&logoColor=white&labelColor=5c0614" alt="selfbot Discord">
   <img src="https://img.shields.io/badge/plateforme-windows-b3122b?style=flat-square&labelColor=5c0614" alt="Windows">
-  <img src="https://img.shields.io/badge/tests-504%20OK-b3122b?style=flat-square&labelColor=5c0614" alt="504 tests">
+  <img src="https://img.shields.io/badge/tests-525%20OK-b3122b?style=flat-square&labelColor=5c0614" alt="525 tests">
   <a href="https://github.com/ninoelhaj"><img src="https://img.shields.io/badge/sk8rt-profil-b3122b?style=flat-square&logo=github&logoColor=white&labelColor=5c0614" alt="Profil"></a>
 </p>
 
@@ -332,13 +332,21 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 
 | Commande | Effet |
 |---|---|
-| `yabujin info @user` | Fiche complète en grande image, avec le graphe des relations (`infos`, `whois`, `ui` ; sans rien : la tienne) |
+| `yabujin info @user` | Fiche complète en grande image, avec le graphe des relations (`infos`, `whois`, `ui` ; sans rien : la tienne). `whois` suivi d'un domaine ou d'une IP fait une recherche réseau (voir plus bas) |
 | `yabujin info <pseudo>` | Recherche dans tous les noms vus par le bot : la fiche du résultat le plus probable, avec la liste des autres résultats |
 | `yabujin info <id>` | Fiche d'un compte par son ID, même hors serveur |
 | `yabujin prevnames @user` | Anciens pseudos, noms affichés et surnoms (`pn` en raccourci, sans @user : les tiens) |
 | `yabujin pp [@user] [serveur]` | Photo de profil en grand (`avatar`, `av`, `pfp`). Avec `serveur` : la photo propre à ce serveur |
 | `yabujin banniere [@user]` | Bannière du profil (`banner`, `bn`) |
-| En réponse à un message | `info`, `prevnames`, `pp` et `banniere` sans @user visent **la personne à qui tu réponds** (jamais le bot lui-même) |
+| `yabujin id [@user]` · `yabujin age [@user]` | ID du compte et date exacte de création |
+| `yabujin roles [@user]` | Ses rôles sur ce serveur, du plus haut au plus bas, avec leur couleur et sa date d'arrivée |
+| `yabujin serveur` | Infos du serveur : membres, salons, rôles, emojis, boosts, date de création, propriétaire, avec son icône (`si`) |
+| `yabujin emoji <:emoji:>` | Un emoji de serveur en grand, en fichier (5 au plus, ou ceux du message auquel tu réponds) |
+| `yabujin couleur #e10613` | Un carré de la couleur, son code RGB et le nom de couleur le plus proche |
+| `yabujin whois exemple.fr` · `yabujin whois 1.1.1.1` | Registre public (RDAP) : pour un domaine, bureau d'enregistrement, dates, statut et serveurs DNS ; pour une IP, comme `ip`. Un pseudo ou une mention donne la fiche Discord comme avant |
+| `yabujin dns exemple.fr` | Enregistrements A, AAAA, CNAME, MX, NS et TXT |
+| `yabujin ip 1.1.1.1` | Réseau, organisation, bloc d'adresses, pays d'enregistrement et nom inverse. Les adresses privées sont refusées |
+| En réponse à un message | `info`, `prevnames`, `pp`, `banniere`, `id` et `roles` sans @user visent **la personne à qui tu réponds** (jamais le bot lui-même) |
 
 **Coffre-fort** (owners et membres, chacun le sien ; `vault`, `coffre` ou `cf`). `vault` se tape aussi **sans le préfixe** : `vault add mon texte` suffit. Pour éviter les faux départs dans une conversation, ça ne marche que si le mot suivant est une vraie commande du coffre (`add`, `cherche`, `supprime`…), un numéro, une mention ou rien du tout : « vault c'est trop bien » est ignoré. Les gens hors whitelist sont ignorés sans bruit dans la console.
 
@@ -581,6 +589,12 @@ Une carte est un **PNG sans perte à fond transparent** : seuls les panneaux arr
 **Mise en page du texte.** Les titres en Clash Display ont un espace entre les mots élargi de 0,12 em : sans ça, « SUR LA VILLE » ou « EN ÉCOUTE » paraissaient collés. La liste des plateformes du panneau photo est coupée entre deux plateformes, jamais au milieu d'un nom, et aucune ligne ne finit ni ne commence par un point médian. La fiche affiche « OWNER » dans la pastille à côté du pseudo quand la personne est owner du bot (sinon le tag de serveur Discord), et le logo Yabujin à côté du nom et sous le nom vertical.
 
 Une carte se dessine en 10 à 150 ms et pèse 3 à 70 Ko (WebP). Si le dessin échoue, la réponse part en texte, comme avant.
+
+**VPN.** Le bot tourne sur ton PC : tout ce qu'il ouvre sur internet (un lien de `play`, une miniature) part de ta connexion. Avec `VPN_CHECK=mullvad` :
+- **Au lancement**, le bot lit l'état de Mullvad (commande `mullvad status`, ou le site de Mullvad si la commande n'est pas installée). S'il n'est pas connecté, la console affiche « le bot attend avant de toucher internet » et **rien ne démarre** (ni Discord, ni téléchargement) tant que Mullvad n'est pas connecté. Un rappel s'affiche chaque minute, et Ctrl+C quitte.
+- **Pendant qu'il tourne**, il vérifie toutes les 30 s et prévient dans la console et le journal si Mullvad se coupe, puis quand il revient.
+- **Le vrai filet de sécurité** est l'option de Mullvad « Bloquer le trafic sans VPN » (Paramètres → VPN, ou `mullvad lockdown-mode set on`). Sans elle, une coupure du VPN laisse passer ta vraie IP jusqu'à la reconnexion ; le bot le rappelle au lancement si elle est coupée.
+- L'IP réelle n'est jamais écrite dans la console ni dans le journal.
 
 **Salons qui bloquent les images.** Si le compte n'a pas le droit d'envoyer de fichiers dans le salon (ou si Discord refuse l'envoi), la carte part en MP à la personne qui a tapé la commande :
 
@@ -863,6 +877,7 @@ Les tokens donnent un accès complet aux comptes : ne les partage jamais et gard
 | `TIKTOK_FEED_LIMIT` | `12` | Vidéos les plus récentes gardées par compte à chaque renouvellement (toutes les 10 min) |
 | `MAX_QUEUE_PER_USER` | `3` | Titres en file par membre |
 | `MAX_TRACK_MINUTES` | `180` | Durée max d'un média |
+| `VPN_CHECK` | `off` | `mullvad` : au lancement, le bot attend que Mullvad soit connecté avant de toucher internet, puis prévient dans la console si le VPN se coupe (voir « VPN ») |
 | `MAX_QUERY_LENGTH` | `300` | Longueur max d'une requête |
 | `DEFAULT_VOLUME` | `60` | Volume de départ |
 | `SAFE_VOLUME` | `80` | Volume max d'un membre (un owner peut aller jusqu'à 200) |
@@ -896,7 +911,7 @@ Les tokens donnent un accès complet aux comptes : ne les partage jamais et gard
 npm test
 ```
 
-504 tests en 22 s environ, sans Discord, sans toucher au vrai `.env` ni à `data/` : chaque test travaille dans un dossier temporaire et une base SQLite jetable.
+525 tests en 22 s environ, sans Discord, sans toucher au vrai `.env` ni à `data/` : chaque test travaille dans un dossier temporaire et une base SQLite jetable.
 
 | Fichier | Ce qui est vérifié |
 |---|---|
@@ -915,6 +930,8 @@ npm test
 | `player.test.js` | Salon vocal plein ou interdit : refus immédiat, sans attendre le délai de connexion de Discord |
 | `crossfade.test.js` | Vrai lecteur, vraie librairie et vrai ffmpeg sur un faux salon vocal : la musique suivante prend la main au moment exact du fondu, sans trou dans le son, sans trame de silence, caméra jamais coupée |
 | `vault.test.js` | Coffre-fort : textes et images rangés par catégorie, doublons refusés, faux fichiers, SVG et images minuscules refusés, métadonnées retirées, GIF gardé animé, mots interdits même déguisés, quotas des membres et pas des owners, verrous membre et owner, numéros jamais réutilisés, fichiers effacés avec l'objet, filtres et recherche, ajouts simultanés. Commande : `vault` sans préfixe seulement avec une vraie sous-commande, un numéro ou une mention, `vault add` qui reconnaît seul un texte (« Textes ») ou des images (« Images »), `#catégorie` facultative, aide si rien n'est donné, texte sur plusieurs lignes, catégorie entre guillemets, réponse en MP (même pour une erreur en cours de route), coffre d'un autre fermé aux membres, pièces jointes hors Discord refusées avec la raison, rangement sans « ajoute », catégorie et objet ouverts par leur nom ou numéro, faute de frappe repérée, texte du message auquel on répond, aide quand le coffre est vide. Place : 1 Go par défaut, envoi trop lourd refusé avec la place, message « contacte Pawel » plein ou presque, place agrandie par un owner ou Pawel et refusée aux membres, tailles en Go, Mo et To. Corbeille : supprimer, restaurer, vider, numéros jamais réutilisés, fichier gardé quand une image revient, ménage après 30 jours et à l'heure des objets éphémères, corbeille la plus ancienne libérée quand la place manque. Partage en MP seulement à quelqu'un qui utilise le bot. Export .zip en MP avec sommaire (pas depuis le compte du bot), d'une seule catégorie, catégorie vide refusée, catégorie nommée comme un périphérique Windows (« Aux », « Con »…) extractible. MP fermés : avis dans le salon sans rien du coffre, et l'export n'est pas bloqué 10 minutes pour rien. Panneau : session, en-tête obligatoire pour l'envoi, aucun nom de fichier exposé, chemin piégé, actions, téléchargement .zip du coffre ou d'une catégorie |
+| `tools.test.js` | `couleur` (codes à 3 ou 6 chiffres, nom le plus proche, carré PNG), `id`/`age` pour soi ou la personne à qui on répond, `roles` triés sans @everyone, `serveur` sans lien, `emoji` depuis le CDN de Discord, domaines et IP reconnus sans confondre un pseudo, registre trouvé dans l'annuaire officiel de l'IANA (bloc le plus précis), propriétaire d'un domaine jamais affiché, aucune ville ni position pour une IP, adresses privées refusées sans requête, `whois` qui choisit seul entre registre et fiche Discord |
+| `vpn.test.js` | État de Mullvad lu sans jamais garder l'IP réelle, repli sur le site de Mullvad sans la commande, attente avant le démarrage avec rappels, aucune attente si déjà connecté, alerte une seule fois quand le VPN se coupe puis revient, blocage du trafic sans VPN lu |
 | `pictures.test.js` | `pp` et `banniere` : image envoyée en fichier sans aucun lien dans le texte, personne à qui on répond, photo propre au serveur, image hors du CDN de Discord jamais téléchargée, argument invalide, bannière lue dans le profil, auteur du message retrouvé même s'il n'est pas en cache, jamais le bot |
 | `router.test.js` | Préfixe, `vault` sans préfixe (vraie sous-commande seulement, inconnus ignorés sans bruit), alias, inconnus et bannis ignorés, commandes owner, serveurs autorisés, sanction du spam, erreurs internes masquées |
 | `parsers.test.js` | Liens d'invitation, choix des comptes, dédoublonnage multi-comptes, liens TikTok piégés |
@@ -1024,6 +1041,7 @@ src/
   collect.js            collecte des pseudos : un coordinateur pour tous les comptes, événements, scans par lots
   names.js              historique des pseudos (prevnames) avec source, file d'écriture et recherche
   vault.js              coffre-fort : catégories, images vérifiées et nettoyées, filtres, verrous, quotas, corbeille, éphémères
+  vpn.js                vérification de Mullvad : attente au lancement, surveillance pendant que le bot tourne
   zip.js                écriture de fichiers .zip sans dépendance (export du coffre)
   fold.js               forme simple d'un nom (accents, polices fantaisie, petites capitales)
   person.js             fiche : profil Discord public et données du bot réunis
@@ -1038,7 +1056,7 @@ src/
     state.js            état lu en direct : comptes, lecture, accès, système, collecte
     actions.js          actions autorisées depuis le panneau, toutes vérifiées (lecture, pause, position…)
     library.js          bibliothèque : dossier Musique, envois de fichiers, chemins verrouillés
-    settings-schema.js  les 74 réglages du .env : catégories, libellés, bornes, validation
+    settings-schema.js  les 75 réglages du .env : catégories, libellés, bornes, validation
     settings.js         lecture et enregistrement des réglages, secrets masqués
     env-file.js         écriture sûre du .env : vérification, sauvegarde, écriture atomique
     previews.js         aperçus des thèmes de cartes et images des catégories

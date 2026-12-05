@@ -89,6 +89,9 @@ const COMMAND_GLYPHS = Object.freeze({
   note: "pencil", notes: "notebook", delnote: "trash", prevnames: "history", delnames: "eraser", info: "card", whois: "card", whowas: "search",
   wl: "shield", unwl: "shield", bl: "ban", unbl: "ban", clean: "sparkle", status: "pulse", help: "info", aide: "info",
   coffre: "lock", cf: "lock", vault: "lock",
+  serveur: "server", server: "server", si: "server", serverinfo: "server", roles: "tag", "rôles": "tag", id: "hash", age: "calendar", "âge": "calendar",
+  emoji: "image", emote: "image", jumbo: "image", couleur: "sparkle", color: "sparkle", colour: "sparkle", col: "sparkle",
+  whois: "search", dns: "server", ip: "server", domaine: "search", domain: "search", rdap: "search",
   pp: "image", avatar: "image", av: "image", pfp: "image", banniere: "image", "bannière": "image", banner: "image", bn: "image",
 });
 

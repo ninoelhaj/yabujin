@@ -80,6 +80,9 @@ export const config = Object.freeze({
     uploadDir: path.join(ROOT, "data", "envois"),
   }),
   legacyAccessFile: path.join(ROOT, "data", "access.json"),
+  vpn: Object.freeze({
+    check: oneOf(env.VPN_CHECK, ["off", "mullvad"], "off"),
+  }),
   vault: Object.freeze({
     enabled: flag(env.VAULT, true),
     dir: path.join(ROOT, "data", "coffre"),

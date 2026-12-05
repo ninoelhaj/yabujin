@@ -141,6 +141,10 @@ export const FIELDS = [
   { key: "VAULT_CONTACT_ID", category: "vault", label: "Contact pour plus de place", help: "ID Discord de la personne à contacter quand un coffre est plein. Elle peut aussi donner de la place avec « coffre place @membre 5go » (si elle est owner ou dans la whitelist). Vide : aucun contact.", type: "text", default: "336328104693989376", pattern: /^(\d{15,21})?$/, patternHelp: "Un ID Discord : 15 à 21 chiffres." },
   { key: "VAULT_CONTACT_NAME", category: "vault", label: "Nom du contact", help: "Le nom affiché dans « contacte … pour plus de place ».", type: "text", default: "Pawel", pattern: /^[^\n]{1,32}$/u, patternHelp: "1 à 32 caractères." },
   { key: "VAULT_BANNED_WORDS", category: "vault", label: "Mots interdits", help: "Un texte ou un nom de catégorie qui contient un de ces mots est refusé. Majuscules, accents et polices fantaisie ne comptent pas. Les owners ne sont pas filtrés.", type: "list", pattern: /^[^,\s][^,]{0,39}$/u, patternHelp: "un mot ou une expression, sans virgule", max: 100, emptyLabel: "aucun", placeholder: "mot" },
+  {
+    key: "VPN_CHECK", category: "tools", label: "Vérifier le VPN au lancement", help: "Avec Mullvad : au démarrage, le bot attend que Mullvad soit connecté avant de toucher internet, puis prévient dans la console si le VPN se coupe. Ton IP réelle ne part jamais vers un lien piégé.", type: "enum", default: "off", display: "segmented",
+    options: [{ value: "off", label: "Non" }, { value: "mullvad", label: "Mullvad" }],
+  },
   { key: "DASHBOARD_MUSIC_DIR", category: "dashboard", label: "Dossier de musique", help: "Fichiers audio et vidéo proposés dans la bibliothèque de la page Lecture. Vide : ton dossier Musique.", type: "path", default: "", placeholder: "C:/Users/toi/Music" },
 
   { key: "FFMPEG_PATH", category: "tools", label: "ffmpeg", help: "Chemin de ffmpeg.exe, ou juste ffmpeg s'il est dans le PATH.", type: "path", default: "ffmpeg", placeholder: "ffmpeg" },

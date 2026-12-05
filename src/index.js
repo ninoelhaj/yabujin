@@ -37,7 +37,10 @@ import { BotProfile } from "./profile.js";
 import { createRouter } from "./router.js";
 import { vaultCommands } from "./commands/vault.js";
 import { pictureCommands } from "./commands/pictures.js";
+import { utilityCommands } from "./commands/utilities.js";
+import { networkCommands, whoisCommand } from "./commands/network.js";
 import { Vault } from "./vault.js";
+import { lockdownOn, waitForMullvad, watchMullvad } from "./vpn.js";
 import { AccessControl } from "./security/access.js";
 import { SpamGuard } from "./security/guard.js";
 import { warmAnimations } from "./ui/animate.js";
@@ -92,6 +95,23 @@ if (!config.token) {
   process.exit(EXIT_SETUP);
 }
 screen.step("token", "ok", "trouvé dans .env");
+
+let stopVpnWatch = () => {};
+if (config.vpn.check === "mullvad") {
+  const vpn = await waitForMullvad({
+    onWaiting: () => screen.step("vpn", "warn", "Mullvad n'est pas connecté : le bot attend avant de toucher internet (Ctrl+C pour quitter)"),
+    onRemind: (_status, waited) => screen.info(`toujours en attente de Mullvad (${Math.round(waited / 60_000)} min)…`),
+  });
+  screen.step("vpn", "ok", `Mullvad connecté${vpn.place ? ` · ${vpn.place}` : ""}`);
+  const lockdown = await lockdownOn();
+  if (lockdown === false) {
+    screen.info("conseil : active « Bloquer le trafic sans VPN » dans Mullvad (Paramètres → VPN), sinon une coupure du VPN laisse passer ton IP réelle");
+  }
+  stopVpnWatch = watchMullvad({
+    onLost: () => screen.event("warn", "vpn", "Mullvad coupé", lockdown ? "trafic bloqué par Mullvad jusqu'à la reconnexion" : "ton IP réelle est visible tant qu'il n'est pas reconnecté", "warn"),
+    onBack: (status) => screen.event("ok", "vpn", "Mullvad reconnecté", status.place ?? ""),
+  });
+}
 
 void sweepVisuals();
 const resolver = new Resolver(config.media);
@@ -171,7 +191,7 @@ const guard = new SpamGuard(config.spam);
 const tiktok = new TikTokCatalog({ db, sources: config.tiktok.sources, maxSeconds: config.tiktok.maxSeconds, newsSeconds: config.tiktok.newsSeconds, perProfile: config.tiktok.perProfile });
 const vault = config.vault.enabled ? new Vault({ db, dir: config.vault.dir, maxItems: config.vault.maxItems, maxMegabytes: config.vault.maxMegabytes, bannedWords: config.vault.bannedWords, onError: (error) => rescue("coffre", error) }) : null;
 const shared = { config, resolver, tiktok, access, guard, names, usage, vault, screen, fleet, report: (kind, error) => rescue(kind, error) };
-const route = createRouter(shared, [...playbackCommands, ...nameCommands, ...pictureCommands, ...adminCommands, ...vaultCommands]);
+const route = createRouter(shared, [...playbackCommands, ...nameCommands, ...pictureCommands, ...utilityCommands, ...networkCommands, whoisCommand(nameCommands.find((command) => command.names.includes("info"))), ...adminCommands, ...vaultCommands]);
 
 if (config.replyStyle === "image" && config.replyTheme === "laque") {
   const warming = Date.now();
@@ -261,6 +281,7 @@ async function shutdown(code = 0) {
     ]);
     stateReader?.stop();
     collection.stop();
+    stopVpnWatch();
     backups.stop();
     vault?.stopSweeper();
     const unsaved = names.close();
