@@ -83,8 +83,10 @@ export const config = Object.freeze({
   vault: Object.freeze({
     enabled: flag(env.VAULT, true),
     dir: path.join(ROOT, "data", "coffre"),
-    maxItems: boundedInteger(env.VAULT_MAX_ITEMS, 500, 100_000),
-    maxMegabytes: boundedInteger(env.VAULT_MAX_MB, 200, 100_000),
+    maxItems: boundedInteger(env.VAULT_MAX_ITEMS, 10_000, 1_000_000),
+    maxMegabytes: boundedInteger(env.VAULT_MAX_MB, 1024, 1_048_576),
+    contactId: env.VAULT_CONTACT_ID === undefined ? "336328104693989376" : /^\d{15,21}$/.test(env.VAULT_CONTACT_ID.trim()) ? env.VAULT_CONTACT_ID.trim() : null,
+    contactName: String(env.VAULT_CONTACT_NAME ?? "").trim().slice(0, 32) || "Pawel",
     bannedWords: list(env.VAULT_BANNED_WORDS),
   }),
 

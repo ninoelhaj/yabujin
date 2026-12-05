@@ -136,8 +136,10 @@ export const FIELDS = [
   integer("DASHBOARD_PORT", "dashboard", "Port", "Sur 127.0.0.1 seulement. Après redémarrage, la page bascule sur le nouveau port.", 7177, 1024, 65535),
   boolean("DASHBOARD_OPEN", "dashboard", "Ouvrir au démarrage", "Ouvre ce panneau dans ton navigateur à chaque lancement du bot.", false),
   boolean("VAULT", "vault", "Coffre-fort", "Chaque owner et membre de la whitelist a son coffre privé : textes et images rangés par catégorie, réponses en MP.", true),
-  integer("VAULT_MAX_ITEMS", "vault", "Objets par membre", "Les owners n'ont pas de limite.", 500, 10, 100000, "objets"),
-  integer("VAULT_MAX_MB", "vault", "Place par membre", "Images comprises. Les owners n'ont pas de limite.", 200, 10, 100000, "Mo"),
+  integer("VAULT_MAX_MB", "vault", "Place par membre", "1 024 Mo = 1 Go, images comprises. Les owners n'ont pas de limite. Pour donner plus de place à un membre : page Coffre ou « coffre place @membre 5go ».", 1024, 10, 1048576, "Mo"),
+  integer("VAULT_MAX_ITEMS", "vault", "Objets par membre", "Garde-fou contre le spam de petits textes. Les owners n'ont pas de limite.", 10000, 10, 1000000, "objets"),
+  { key: "VAULT_CONTACT_ID", category: "vault", label: "Contact pour plus de place", help: "ID Discord de la personne à contacter quand un coffre est plein. Elle peut aussi donner de la place avec « coffre place @membre 5go » (si elle est owner ou dans la whitelist). Vide : aucun contact.", type: "text", default: "336328104693989376", pattern: /^(\d{15,21})?$/, patternHelp: "Un ID Discord : 15 à 21 chiffres." },
+  { key: "VAULT_CONTACT_NAME", category: "vault", label: "Nom du contact", help: "Le nom affiché dans « contacte … pour plus de place ».", type: "text", default: "Pawel", pattern: /^[^\n]{1,32}$/u, patternHelp: "1 à 32 caractères." },
   { key: "VAULT_BANNED_WORDS", category: "vault", label: "Mots interdits", help: "Un texte ou un nom de catégorie qui contient un de ces mots est refusé. Majuscules, accents et polices fantaisie ne comptent pas. Les owners ne sont pas filtrés.", type: "list", pattern: /^[^,\s][^,]{0,39}$/u, patternHelp: "un mot ou une expression, sans virgule", max: 100, emptyLabel: "aucun", placeholder: "mot" },
   { key: "DASHBOARD_MUSIC_DIR", category: "dashboard", label: "Dossier de musique", help: "Fichiers audio et vidéo proposés dans la bibliothèque de la page Lecture. Vide : ton dossier Musique.", type: "path", default: "", placeholder: "C:/Users/toi/Music" },
 

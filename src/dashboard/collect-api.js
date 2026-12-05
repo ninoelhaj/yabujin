@@ -1,11 +1,10 @@
 import { nameLabel } from "../fold.js";
+import { CollectError } from "../names.js";
 import { createdAt } from "../person.js";
 import { ActionError } from "./actions.js";
 
 const SNOWFLAKE = /^\d{15,21}$/;
 const STATS_TTL_MS = 60_000;
-const MAX_QUERY = 80;
-const MATCHES_SHOWN = 4;
 const RECENT_DEFAULT = 40;
 const RECENT_MAX = 120;
 
@@ -57,30 +56,45 @@ export function createCollectApi({ names, fleet }) {
     return id;
   }
 
+  function filtersOf(params) {
+    return { q: params.get("q") ?? "", kind: params.get("kind") ?? "", source: params.get("source") ?? "", server: params.get("server") ?? "", period: params.get("period") ?? "" };
+  }
+
   return {
-    search(params) {
-      const query = String(params.get("q") ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY);
-      if (SNOWFLAKE.test(query)) {
-        const history = names.history(query);
-        return { query, total: history.length ? 1 : 0, capped: false, people: history.length ? [{ ...profile(query, history), lastSeen: history[0].lastSeen, matches: history.slice(0, MATCHES_SHOWN).map(entryOf) }] : [] };
+    explore(params) {
+      let found;
+      try {
+        found = names.explore(filtersOf(params), { page: params.get("page"), sort: params.get("sort") ?? "recent" });
+      } catch (error) {
+        if (error instanceof CollectError) throw new ActionError(error.message);
+        throw error;
       }
-      const found = names.search(query);
-      if (!found) throw new ActionError("Tape au moins 2 lettres.");
+      const known = new Map();
       return {
-        query,
-        total: found.total,
-        capped: found.capped,
-        people: found.people.map((person) => ({ ...profile(person.userId), lastSeen: person.lastSeen, matches: person.matches.slice(0, MATCHES_SHOWN).map(entryOf) })),
+        ...found,
+        rows: found.rows.map((row) => {
+          if (!known.has(row.userId)) known.set(row.userId, { ...profile(row.userId), ignored: names.isIgnored(row.userId) });
+          return { ...entryOf(row), id: row.id, userId: row.userId, server: row.scope || null, person: known.get(row.userId) };
+        }),
+        trash: names.trash,
+      };
+    },
+    manage() {
+      return {
+        servers: names.servers().map((server) => ({ ...server, name: nameLabel(server.name, 48) })),
+        ignored: names.ignored().map((entry) => ({ ...profile(entry.userId), addedAt: entry.addedAt })),
+        trash: names.trash,
       };
     },
     person(params) {
       const id = idOf(params.get("id"));
       const history = names.history(id);
-      if (!history.length && !cachedUser(id)) throw new ActionError("Aucun nom relevé pour cet ID.");
+      if (!history.length && !cachedUser(id) && !names.isIgnored(id)) throw new ActionError("Aucun nom relevé pour cet ID.");
       const firstSeen = history.reduce((least, entry) => Math.min(least, entry.firstSeen), Infinity);
       const lastSeen = history.reduce((most, entry) => Math.max(most, entry.lastSeen), 0);
       return {
         ...profile(id, history),
+        ignored: names.isIgnored(id),
         createdAt: createdAt(id),
         firstSeen: Number.isFinite(firstSeen) ? firstSeen : null,
         lastSeen: lastSeen || null,

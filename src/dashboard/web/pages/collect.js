@@ -2,12 +2,15 @@ import { areaChart } from "../lib/charts.js";
 import { avatar, fill, h } from "../lib/dom.js";
 import { ago, date, day, number, stamp } from "../lib/format.js";
 import { icon } from "../lib/icons.js";
-import { TONES, actionButton, card, chip, emptyState, signature, statCard } from "../lib/ui.js";
+import { TONES, actionButton, card, chip, emptyState, segmented, signature, statCard } from "../lib/ui.js";
 import { collectReport } from "./system.js";
 
 const KIND_LABELS = { username: "pseudo", display: "nom affiché", nickname: "surnom" };
 const KIND_PLURALS = { username: "pseudos", display: "noms affichés", nickname: "surnoms" };
 const SOURCE_LABELS = { message: "message", user: "profil", member: "membre", join: "arrivée", voice: "vocal", reaction: "réaction", typing: "frappe", lookup: "fiche", scan: "scan", avant: "avant" };
+const KIND_FILTERS = [["", "Tout"], ["username", "Pseudos"], ["display", "Noms affichés"], ["nickname", "Surnoms"]];
+const PERIOD_OPTIONS = [["", "Toutes les dates"], ["24h", "Vus dans les 24 h"], ["7j", "Vus cette semaine"], ["30j", "Vus ce mois-ci"], ["90j+", "Pas vus depuis 90 jours"]];
+const SORT_OPTIONS = [["recent", "Vus récemment"], ["nouveau", "Relevés récemment"], ["ancien", "Pas vus depuis longtemps"], ["nom", "Ordre alphabétique"]];
 const STATS_EVERY_MS = 60_000;
 const RECENT_EVERY_MS = 20_000;
 const RECENT_SHOWN = 24;
@@ -22,10 +25,13 @@ function sourceChip(source) {
   return chip(SOURCE_LABELS[source ?? "avant"] ?? source, source === "scan" || !source ? "" : "gold");
 }
 
-function personLine(person, extra = null) {
-  return h("div", { class: "person" }, avatar(person, 34), h("div", { class: "row-main" },
-    h("div", { class: "person-name", text: person.name ?? person.handle ?? person.id }),
-    h("div", { class: "row-sub", text: [person.handle ? `@${person.handle}` : null, extra].filter(Boolean).join(" · ") || person.id })));
+function capitalized(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function options(select, list, current) {
+  fill(select, list.map(([value, label]) => h("option", { value, text: label })));
+  select.value = list.some(([value]) => value === current) ? current : list[0]?.[0] ?? "";
 }
 
 export function createCollect(ctx) {
@@ -34,10 +40,16 @@ export function createCollect(ctx) {
   let statsAt = 0;
   let recentAt = 0;
   let searchTimer = null;
-  let searchToken = 0;
+  let exploreToken = 0;
   let openedId = null;
+  let explored = null;
+  let managed = null;
+  const filters = { q: "", kind: "", source: "", server: "", period: "" };
+  let sort = "recent";
+  let page = 1;
+  const selected = new Map();
 
-  async function read(path) {
+  async function read(path, { quiet = false } = {}) {
     try {
       const response = await fetch(path, { credentials: "same-origin", headers: { "x-yabujin": "1" }, cache: "no-store" });
       const result = await response.json().catch(() => ({ ok: false, error: "Réponse illisible du bot." }));
@@ -46,7 +58,7 @@ export function createCollect(ctx) {
         return null;
       }
       if (!result.ok) {
-        ctx.toast(result.error ?? "Lecture impossible.", "error");
+        if (!quiet) ctx.toast(result.error ?? "Lecture impossible.", "error");
         return null;
       }
       return result;
@@ -87,31 +99,259 @@ export function createCollect(ctx) {
   const statusHolder = h("div");
   const health = card({ title: "État", sub: "Écriture, scans et sauvegarde" }, statusHolder);
 
-  const searchInput = h("input", { class: "field grow", type: "search", maxlength: 80, autocomplete: "off", spellcheck: "false", placeholder: "Pseudo, nom affiché, surnom ou ID Discord" });
-  const searchInfo = h("div", { class: "row-sub", style: { margin: "8px 2px 0" } });
-  const searchList = h("div", { class: "list" });
-  const search = card({ title: "Recherche", sub: "Dans tous les noms relevés, anciens comme actuels" },
-    h("label", { class: "form" }, icon("search", 18), searchInput), searchInfo, searchList);
+  const searchInput = h("input", { class: "explore-input", type: "search", maxlength: 80, autocomplete: "off", spellcheck: "false", placeholder: "Fouille tout : pseudo, nom affiché, surnom, serveur ou ID Discord", "aria-label": "Fouiller la collecte" });
+  const clearSearch = h("button", { type: "button", class: "explore-clear", title: "Effacer la recherche", "aria-label": "Effacer la recherche", hidden: true, onclick: () => {
+    searchInput.value = "";
+    changed("q", "");
+    searchInput.focus();
+  } }, icon("close", 16));
+  const searchBar = h("label", { class: "explore-bar" }, icon("search", 22), searchInput, clearSearch, h("kbd", { text: "/" }));
+
+  const kindPicker = segmented(KIND_FILTERS, "", (value) => changed("kind", value));
+  const sourceSelect = h("select", { class: "field", "aria-label": "Source" });
+  options(sourceSelect, [["", "Toutes les sources"], ...Object.entries(SOURCE_LABELS).map(([value, label]) => [value, capitalized(label)])], "");
+  sourceSelect.addEventListener("change", () => changed("source", sourceSelect.value));
+  const serverSelect = h("select", { class: "field", "aria-label": "Serveur" });
+  options(serverSelect, [["", "Tous les serveurs"]], "");
+  serverSelect.addEventListener("change", () => changed("server", serverSelect.value));
+  const periodSelect = h("select", { class: "field", "aria-label": "Période" });
+  options(periodSelect, PERIOD_OPTIONS, "");
+  periodSelect.addEventListener("change", () => changed("period", periodSelect.value));
+  const sortSelect = h("select", { class: "field", "aria-label": "Tri" });
+  options(sortSelect, SORT_OPTIONS, sort);
+  sortSelect.addEventListener("change", () => {
+    sort = sortSelect.value;
+    page = 1;
+    void explore();
+  });
+  const resetButton = h("button", { type: "button", class: "button small", hidden: true, onclick: () => resetFilters() }, icon("refresh", 15), h("span", { text: "Réinitialiser" }));
+  const filterRow = h("div", { class: "explore-filters" }, kindPicker, sourceSelect, serverSelect, periodSelect, resetButton);
+
+  const summary = h("div", { class: "explore-summary" });
+  const actionsHolder = h("div", { class: "toolbar" });
+  const tableHolder = h("div", { class: "explore-table" });
+  const pager = h("div", { class: "explore-pager" });
+  const explorer = card({ title: "Explorer la collecte", sub: "Chercher, filtrer, trier et supprimer n'importe quel nom relevé", className: "explorer" },
+    searchBar, filterRow, h("div", { class: "explore-head" }, summary, sortSelect, h("div", { class: "spacer" }), actionsHolder), tableHolder, pager);
 
   const detailHolder = h("div");
+  const ignoredList = h("div", { class: "list" });
+  const ignoredCard = card({ title: "Ne plus relever", sub: "Personnes que le bot ignore : aucun nom n'est plus jamais gardé pour elles" }, ignoredList);
+  ignoredCard.element.hidden = true;
 
   const recentList = h("div", { class: "list", style: { maxHeight: "760px", overflowY: "auto", paddingRight: "4px" } });
   const latest = card({ title: "Derniers relevés", sub: "Noms vus pour la première fois, du plus récent au plus ancien" }, recentList);
 
   const scanButton = actionButton({ label: "Scanner maintenant", iconName: "refresh", className: "primary", run: async () => {
-    if ((await ctx.act("collect.scan")).ok) {
-      statsAt = 0;
-      recentAt = 0;
-      refresh();
-    }
+    if ((await ctx.act("collect.scan")).ok) reload();
   } });
   const backupButton = actionButton({ label: "Sauvegarder la base", iconName: "database", run: () => ctx.act("collect.backup") });
 
   const element = h("div", {},
     h("div", { class: "page-head" }, h("h1", { text: "Collecte" }), h("div", { class: "spacer" }), h("div", { class: "toolbar" }, backupButton, scanButton)),
     h("div", { class: "grid stats" }, Object.values(tiles).map((tile) => tile.element)),
-    h("div", { class: "grid split" }, growth.element, h("div", { class: "grid" }, accounts.element, health.element)),
-    h("div", { class: "grid split", style: { alignItems: "start" } }, h("div", { class: "grid", style: { alignContent: "start" } }, search.element, detailHolder), latest.element));
+    explorer.element,
+    h("div", { class: "grid split", style: { alignItems: "start" } }, h("div", { class: "grid", style: { alignContent: "start" } }, detailHolder, ignoredCard.element, accounts.element, health.element), latest.element),
+    growth.element);
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "/" || element.closest("[hidden]") || element.hidden) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    event.preventDefault();
+    searchInput.focus();
+    searchInput.select();
+  });
+  searchInput.addEventListener("input", () => {
+    clearSearch.hidden = !searchInput.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => changed("q", searchInput.value.trim()), SEARCH_DELAY_MS);
+  });
+  searchInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      clearTimeout(searchTimer);
+      changed("q", searchInput.value.trim());
+    }
+    if (event.key === "Escape" && searchInput.value) {
+      event.preventDefault();
+      searchInput.value = "";
+      clearSearch.hidden = true;
+      changed("q", "");
+    }
+  });
+
+  function filtering() {
+    return Object.values(filters).some(Boolean);
+  }
+
+  function changed(key, value) {
+    if (filters[key] === value) return;
+    filters[key] = value;
+    page = 1;
+    void explore();
+  }
+
+  function resetFilters() {
+    Object.assign(filters, { q: "", kind: "", source: "", server: "", period: "" });
+    searchInput.value = "";
+    clearSearch.hidden = true;
+    for (const button of kindPicker.querySelectorAll("button")) button.classList.toggle("on", button.textContent === "Tout");
+    sourceSelect.value = "";
+    serverSelect.value = "";
+    periodSelect.value = "";
+    page = 1;
+    void explore();
+  }
+
+  function query() {
+    const params = new URLSearchParams({ page: String(page), sort });
+    for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+    return params;
+  }
+
+  async function explore() {
+    const ticket = ++exploreToken;
+    if (filters.q && !/^\d{15,21}$/.test(filters.q) && filters.q.replace(/\s/g, "").length < 2) return;
+    tableHolder.classList.add("loading");
+    const result = await read(`/api/collect/explore?${query()}`);
+    if (ticket !== exploreToken) return;
+    tableHolder.classList.remove("loading");
+    if (!result) return;
+    explored = result;
+    page = result.page;
+    selected.clear();
+    renderExplorer();
+  }
+
+  function personName(person) {
+    return person.name ?? (person.handle ? `@${person.handle}` : person.id);
+  }
+
+  function rowOf(row) {
+    const box = h("input", { type: "checkbox", class: "check", "aria-label": `Sélectionner ${row.label}` });
+    box.checked = selected.has(row.id);
+    const line = h("tr", { class: box.checked ? "picked" : "" });
+    box.addEventListener("change", () => {
+      if (box.checked) selected.set(row.id, { id: row.id, userId: row.userId });
+      else selected.delete(row.id);
+      line.classList.toggle("picked", box.checked);
+      renderActions();
+    });
+    const remove = actionButton({ label: "", iconName: "trash", className: "small ghost danger icon-only", confirm: "Sûr ?", run: () => removeEntries([{ id: row.id, userId: row.userId }]) });
+    remove.title = "Supprimer ce nom";
+    return fill(line,
+      h("td", { class: "check-cell" }, box),
+      h("td", {}, h("div", { class: "person-name", text: row.label }), h("div", { class: "row-sub", text: kindLabel(row) })),
+      h("td", {}, h("button", { type: "button", class: "explore-person", title: "Ouvrir sa fiche de collecte", onclick: () => open(row.userId) },
+        avatar(row.person, 28),
+        h("span", { class: "explore-person-name", text: personName(row.person) }),
+        row.person.ignored ? chip("ignoré", "") : null)),
+      h("td", {}, sourceChip(row.source)),
+      h("td", { class: "muted nowrap", text: stamp(row.firstSeen) }),
+      h("td", { class: "muted nowrap", text: stamp(row.lastSeen) }),
+      h("td", { class: "row-tools" }, remove));
+  }
+
+  function renderExplorer() {
+    if (!explored) return;
+    resetButton.hidden = !filtering() && sort === "recent";
+    const { total, people, pages } = explored;
+    fill(summary,
+      h("strong", { text: number(total) }), ` nom${total > 1 ? "s" : ""}`,
+      total ? [" · ", h("strong", { text: number(people) }), ` personne${people > 1 ? "s" : ""}`] : null,
+      pages > 1 ? ` · page ${number(explored.page)} sur ${number(pages)}` : null);
+    if (!explored.rows.length) {
+      fill(tableHolder, emptyState("search", filtering() ? "Aucun nom ne correspond à cette recherche." : "Aucun nom relevé pour l'instant."));
+    } else {
+      const all = h("input", { type: "checkbox", class: "check", "aria-label": "Tout sélectionner sur cette page" });
+      all.checked = explored.rows.every((row) => selected.has(row.id));
+      all.addEventListener("change", () => {
+        for (const row of explored.rows) {
+          if (all.checked) selected.set(row.id, { id: row.id, userId: row.userId });
+          else selected.delete(row.id);
+        }
+        renderExplorer();
+      });
+      fill(tableHolder, h("table", { class: "table" },
+        h("thead", {}, h("tr", {}, h("th", { class: "check-cell" }, all), ["Nom", "Personne", "Source", "Première fois", "Dernière fois"].map((label) => h("th", { text: label })), h("th", { class: "row-tools" }))),
+        h("tbody", {}, explored.rows.map(rowOf))));
+    }
+    fill(pager, pages > 1 ? [
+      h("button", { type: "button", class: "button small", disabled: explored.page <= 1, onclick: () => turn(-1) }, icon("back", 15), h("span", { text: "Précédente" })),
+      h("span", { class: "row-sub", text: `${number(explored.page)} / ${number(pages)}` }),
+      h("button", { type: "button", class: "button small", disabled: explored.page >= pages, onclick: () => turn(1) }, h("span", { text: "Suivante" }), icon("forward", 15)),
+    ] : null);
+    renderActions();
+  }
+
+  function turn(step) {
+    page = Math.max(1, Math.min(explored.pages, explored.page + step));
+    void explore();
+    explorer.element.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function renderActions() {
+    if (!explored) return;
+    const parts = [];
+    const trash = explored.trash;
+    if (trash) {
+      parts.push(actionButton({ label: `Annuler la suppression (${number(trash.count)})`, iconName: "back", className: "small", run: async () => {
+        if ((await ctx.act("collect.undo")).ok) reload();
+      } }));
+    }
+    if (selected.size) {
+      parts.push(actionButton({ label: `Supprimer la sélection (${number(selected.size)})`, iconName: "trash", className: "small danger", confirm: `Supprimer ${number(selected.size)} nom${selected.size > 1 ? "s" : ""} ?`, run: () => removeEntries([...selected.values()]) }));
+    }
+    if (explored.total) {
+      const everything = !filtering();
+      parts.push(actionButton({
+        label: everything ? "Tout effacer" : `Supprimer les ${number(explored.total)} résultats`,
+        iconName: "trash",
+        className: "small danger",
+        confirm: everything ? `Effacer les ${number(explored.total)} noms de la collecte ?` : `Effacer ces ${number(explored.total)} noms ?`,
+        run: async () => {
+          const result = await ctx.act("collect.removeMatching", { filters: { ...filters }, expected: explored.total, all: everything });
+          if (result.ok) reload();
+        },
+      }));
+    }
+    fill(actionsHolder, parts);
+  }
+
+  async function removeEntries(entries) {
+    if ((await ctx.act("collect.removeEntries", { entries })).ok) reload();
+  }
+
+  function reload() {
+    statsAt = 0;
+    recentAt = 0;
+    void refresh();
+    void explore();
+    void manage();
+    if (openedId) void open(openedId, false);
+  }
+
+  async function manage() {
+    const result = await read("/api/collect/manage");
+    if (!result) return;
+    managed = result;
+    options(serverSelect, [["", "Tous les serveurs"], ...result.servers.map((server) => [server.id, `${server.name} (${number(server.total)})`])], filters.server);
+    if (filters.server && serverSelect.value !== filters.server) changed("server", "");
+    renderIgnored();
+  }
+
+  function renderIgnored() {
+    const list = managed?.ignored ?? [];
+    ignoredCard.element.hidden = list.length === 0;
+    fill(ignoredList, list.map((person) => h("div", { class: "row" },
+      avatar(person, 32),
+      h("div", { class: "row-main" },
+        h("div", { class: "row-title", text: personName(person) }),
+        h("div", { class: "row-sub", text: `${person.id} · ignoré ${ago(person.addedAt, ctx.now())}` })),
+      h("div", { class: "row-end" }, actionButton({ label: "Relever de nouveau", iconName: "refresh", className: "small", run: async () => {
+        if ((await ctx.act("collect.unignore", { id: person.id })).ok) reload();
+      } })))));
+  }
 
   function renderTiles() {
     const collect = ctx.store.snapshot?.collect;
@@ -188,37 +428,6 @@ export function createCollect(ctx) {
       h("div", { class: "row-end" }, sourceChip(row.source), h("span", { dataset: { ago: String(row.firstSeen) }, text: ago(row.firstSeen, ctx.now()) })))));
   }
 
-  function renderResults(result) {
-    if (!result) return;
-    searchInfo.textContent = result.total ? `${number(result.total)} personne${result.total > 1 ? "s" : ""}${result.capped ? " (et sans doute plus)" : ""} · ${result.people.length} affichée${result.people.length > 1 ? "s" : ""}` : `Aucun nom relevé ne correspond à « ${result.query} ».`;
-    fill(searchList, result.people.map((person) => h("div", { class: "row", style: { cursor: "pointer" }, onclick: () => open(person.id) },
-      personLine(person, `vu ${ago(person.lastSeen, ctx.now())}`),
-      h("div", { class: "row-end" }, person.matches.slice(0, 2).map((match) => chip(match.label, match.kind === "nickname" ? "" : "gold"))))));
-  }
-
-  async function runSearch() {
-    const query = searchInput.value.trim();
-    const token = ++searchToken;
-    if (query.length < 2) {
-      searchInfo.textContent = "";
-      fill(searchList);
-      return;
-    }
-    const result = await read(`/api/collect/search?q=${encodeURIComponent(query)}`);
-    if (token === searchToken) renderResults(result);
-  }
-
-  searchInput.addEventListener("input", () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(runSearch, SEARCH_DELAY_MS);
-  });
-  searchInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      clearTimeout(searchTimer);
-      runSearch();
-    }
-  });
-
   async function copy(text) {
     try {
       await navigator.clipboard.writeText(text);
@@ -228,43 +437,56 @@ export function createCollect(ctx) {
     }
   }
 
-  async function open(id) {
+  function closeDetail() {
+    openedId = null;
+    fill(detailHolder);
+  }
+
+  async function open(id, scroll = true) {
     openedId = id;
-    const person = await read(`/api/collect/person?id=${encodeURIComponent(id)}`);
-    if (!person || openedId !== id) return;
+    const person = await read(`/api/collect/person?id=${encodeURIComponent(id)}`, { quiet: !scroll });
+    if (!person) {
+      if (openedId === id) closeDetail();
+      return;
+    }
+    if (openedId !== id) return;
     const rows = person.history.map((entry) => h("tr", {},
       h("td", {}, h("div", { class: "person-name", text: entry.label }), h("div", { class: "row-sub", text: kindLabel(entry) })),
       h("td", {}, sourceChip(entry.source)),
       h("td", { class: "muted", text: stamp(entry.firstSeen) }),
       h("td", { class: "muted", text: stamp(entry.lastSeen) })));
-    const forget = actionButton({ label: "Oublier ces noms", iconName: "trash", className: "small danger", confirm: "Effacer pour de bon ?", run: async () => {
-      if ((await ctx.act("collect.forget", { id })).ok) {
-        openedId = null;
-        fill(detailHolder);
-        statsAt = 0;
-        recentAt = 0;
-        refresh();
-      }
-    } });
+    const showAll = h("button", { type: "button", class: "button small", onclick: () => {
+      searchInput.value = id;
+      clearSearch.hidden = false;
+      changed("q", id);
+      explorer.element.scrollIntoView({ behavior: "smooth", block: "start" });
+    } }, icon("search", 15), h("span", { text: "Dans l'explorateur" }));
+    const forget = person.history.length ? actionButton({ label: "Oublier ces noms", iconName: "trash", className: "small danger", confirm: "Effacer ses noms ?", run: async () => {
+      if ((await ctx.act("collect.forget", { id })).ok) reload();
+    } }) : null;
+    const ignore = person.ignored
+      ? actionButton({ label: "Relever de nouveau", iconName: "refresh", className: "small", run: async () => {
+        if ((await ctx.act("collect.unignore", { id })).ok) reload();
+      } })
+      : actionButton({ label: "Ne plus relever", iconName: "ban", className: "small danger", confirm: "Oublier et ignorer ?", run: async () => {
+        if ((await ctx.act("collect.ignore", { id })).ok) reload();
+      } });
     const tools = h("div", { class: "toolbar" },
       h("button", { type: "button", class: "button small mono", title: "Copier l'ID", onclick: () => copy(person.id) }, person.id),
-      forget,
-      h("button", { type: "button", class: "icon-button", title: "Fermer", "aria-label": "Fermer", onclick: () => {
-        openedId = null;
-        fill(detailHolder);
-      } }, icon("close", 16)));
+      h("button", { type: "button", class: "icon-button", title: "Fermer", "aria-label": "Fermer", onclick: closeDetail }, icon("close", 16)));
     const facts = h("dl", { class: "kv", style: { margin: "6px 0 14px" } },
       h("dt", { text: "Compte créé" }), h("dd", { text: person.createdAt ? date(person.createdAt) : "—" }),
       h("dt", { text: "Suivi depuis" }), h("dd", { text: person.firstSeen ? stamp(person.firstSeen) : "—" }),
       h("dt", { text: "Vu pour la dernière fois" }), h("dd", { text: person.lastSeen ? ago(person.lastSeen, ctx.now()) : "—" }),
       h("dt", { text: "Noms relevés" }), h("dd", { text: number(person.history.length) }));
-    const { element: box } = card({ title: person.name ?? person.handle ?? person.id, sub: person.handle ? `@${person.handle}` : "Historique des noms", tools },
+    const { element: box } = card({ title: person.name ?? person.handle ?? person.id, sub: person.ignored ? "Ignoré : plus aucun nom n'est relevé" : person.handle ? `@${person.handle}` : "Historique des noms", tools },
       h("div", { style: { display: "flex", gap: "18px", alignItems: "center" } }, avatar(person, 56), h("div", { style: { flex: "1", minWidth: "0" } }, facts)),
+      h("div", { class: "toolbar", style: { marginBottom: "14px" } }, showAll, forget, ignore),
       rows.length ? h("table", { class: "table" },
         h("thead", {}, h("tr", {}, ["Nom", "Source", "Première fois", "Dernière fois"].map((label) => h("th", { text: label })))),
         h("tbody", {}, rows)) : emptyState("database", "Aucun nom gardé."));
     fill(detailHolder, box);
-    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (scroll) box.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   async function refresh() {
@@ -306,6 +528,8 @@ export function createCollect(ctx) {
         renderTiles();
         renderAccounts();
         renderHealth();
+        void manage();
+        void explore();
       }
       if (reason === "snapshot") {
         renderTiles();

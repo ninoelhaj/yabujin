@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.13-b3122b?style=flat-square&logo=nodedotjs&logoColor=white&labelColor=5c0614" alt="Node 22.13 ou plus">
   <img src="https://img.shields.io/badge/discord-selfbot-b3122b?style=flat-square&logo=discord&logoColor=white&labelColor=5c0614" alt="selfbot Discord">
   <img src="https://img.shields.io/badge/plateforme-windows-b3122b?style=flat-square&labelColor=5c0614" alt="Windows">
-  <img src="https://img.shields.io/badge/tests-459%20OK-b3122b?style=flat-square&labelColor=5c0614" alt="459 tests">
+  <img src="https://img.shields.io/badge/tests-491%20OK-b3122b?style=flat-square&labelColor=5c0614" alt="491 tests">
   <a href="https://github.com/ninoelhaj"><img src="https://img.shields.io/badge/sk8rt-profil-b3122b?style=flat-square&logo=github&logoColor=white&labelColor=5c0614" alt="Profil"></a>
 </p>
 
@@ -127,9 +127,9 @@ Un panneau d'admin s'ouvre dans ton navigateur, sur ce PC seulement. Il montre t
 | Lecture | Lecteur complet (détail juste en dessous) : lancer un lien ou une recherche, se déplacer dans le titre, pause, file d'attente, volume, et la bibliothèque de tes fichiers audio et vidéo |
 | Journal | Tout ce que la console affiche, en direct, avec un filtre par type (commandes, lecture, vocal, avertissements, erreurs, infos) et un bouton **Pause** |
 | Accès | Whitelist, blacklist et silences anti-spam, avec noms et avatars. Ajouter ou retirer de la whitelist, blacklister pour 1 h, 24 h, 7 jours ou définitivement, débannir, lever un silence. Clique sur un ID pour le copier |
-| Collecte | Profils suivis, noms relevés, relevés du jour et doublons évités. Graphe des nouveaux profils et noms par jour (14 jours). Part de chaque compte et serveurs couverts. Recherche dans tous les noms (pseudo, nom affiché, surnom ou ID), fiche d'une personne avec chaque nom, sa source et ses dates, bouton **Oublier ces noms**. Derniers relevés en direct. Boutons **Scanner maintenant** et **Sauvegarder la base** |
+| Collecte | Profils suivis, noms relevés, relevés du jour et doublons évités. Graphe des nouveaux profils et noms par jour (14 jours). Part de chaque compte et serveurs couverts. **Explorateur** : une grande barre de recherche (touche `/`) qui fouille tous les noms, avec des filtres et des suppressions de A à Z (détail plus bas). Fiche d'une personne avec chaque nom, sa source et ses dates, boutons **Oublier ces noms** et **Ne plus relever**. Derniers relevés en direct. Boutons **Scanner maintenant** et **Sauvegarder la base** |
 | Comptes | Chaque compte Discord du bot : nom, avatar, en ligne, Nitro, serveurs et les 4 derniers caractères de son token. Ajouter un compte avec son token (testé, puis connecté sans redémarrer), retirer un compte en plus, copier le profil d'un compte modèle sur les autres (détail plus bas) |
-| Coffre | Tous les coffres-forts (le tien en premier) : grille des textes et des miniatures, recherche en direct, filtres par catégorie, type et date. Clic sur un objet pour l'ouvrir en grand, télécharger l'image, copier le texte ou le supprimer. Verrouiller ou rouvrir une catégorie, retirer une catégorie vide. Ranger dans ton coffre un texte ou des images glissées |
+| Coffre | Tous les coffres-forts (le tien en premier), avec la place utilisée et un sélecteur **Place** pour agrandir le coffre d'un membre : grille des textes et des miniatures, recherche en direct, filtres par catégorie, type et date. Clic sur un objet pour l'ouvrir en grand, télécharger l'image, copier le texte ou le supprimer. Verrouiller ou rouvrir une catégorie, retirer une catégorie vide. Ranger dans ton coffre un texte ou des images glissées |
 | Images | Toutes les images du bot au même endroit : logo, emoji du statut, logo des autres thèmes, bannière, décors prunier et grues, épines, pochette, miniature Go Live et fond du lecteur. Glisser-déposer ou **Remplacer**, **Revenir à l'ancienne** (détail plus bas) |
 | Système | Mémoire, processeur, réactivité du bot, taille de la base. Versions de Node, ffmpeg et yt-dlp, encodeur, réglages actifs (sans aucun secret) et contenu de la base |
 | Réglages | Tout le `.env` de A à Z, rangé en 12 catégories illustrées (voir plus bas) |
@@ -341,14 +341,22 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 
 | Commande | Effet |
 |---|---|
-| `yabujin coffre` | Tes catégories, avec le nombre d'objets, la place prise et l'état de chaque verrou |
-| `yabujin coffre ajoute <catégorie> <texte>` | Range un texte, ou les images jointes au message (10 au plus, le texte devient leur légende). Catégorie de plusieurs mots entre guillemets : `"mes idées"` |
+| `yabujin coffre` | Tes catégories, avec le nombre d'objets, ta place (par exemple 230 Mo sur 1 Go) et l'état de chaque verrou. Coffre vide : le mode d'emploi |
+| `yabujin coffre <catégorie> <texte>` | Range un texte, ou les images jointes au message (10 au plus, le texte devient leur légende). `ajoute` est facultatif. Catégorie de plusieurs mots entre guillemets : `"mes idées"` |
+| En réponse à un message : `yabujin coffre <catégorie>` | Range les images de ce message, ou son texte |
+| `yabujin coffre <catégorie>` · `yabujin coffre <n°>` | Ouvre une catégorie, ou un objet par son numéro |
 | `yabujin coffre liste [catégorie] [images\|textes] [24h\|7j\|30j] [page 2]` | Parcourt avec des filtres, 12 objets par page, avec les miniatures des images |
 | `yabujin coffre cherche <mots>` | Cherche dans les textes et les noms de catégorie |
-| `yabujin coffre voir <n°>` | Ouvre un objet : le texte entier, ou l'image en grand |
-| `yabujin coffre supprime <n°>` | Supprime un objet. Avec un nom de catégorie vide : retire la catégorie |
+| `yabujin coffre 2h <catégorie> <texte>` | Objet éphémère : il s'efface tout seul après ce délai (`30min`, `2h`, `24h`, `7j`…, de 5 min à 365 jours) |
+| `yabujin coffre supprime <n°>` | Met un objet à la corbeille, récupérable 30 jours. Avec un nom de catégorie vide : retire la catégorie |
+| `yabujin coffre corbeille` · `yabujin coffre corbeille vide oui` | Les objets supprimés, avec le temps qu'il leur reste · vider la corbeille pour de bon |
+| `yabujin coffre restaure <n°>` | Remet un objet de la corbeille à sa place |
+| `yabujin coffre partage <n°> @ami` | Envoie une copie de l'objet en MP à un ami qui utilise le bot (3 personnes au plus, 10 partages par heure). Il le garde en répondant avec `coffre <catégorie>` |
+| `yabujin coffre export [catégorie]` | Ton coffre (ou une catégorie) en .zip dans tes MP, avec un sommaire.txt. Un export toutes les 10 min |
 | `yabujin coffre verrou <catégorie>` · `deverrou <catégorie>` | Met une catégorie en lecture seule, ou la rouvre |
+| `yabujin coffre place` · `yabujin coffre aide` | Ta place utilisée et ta limite · le mode d'emploi |
 | `yabujin coffre @user [liste…]` | Owners seulement : ouvre le coffre d'un membre |
+| `yabujin coffre place @user 5go` · `… défaut` | Owners et contact (Pawel) : donne plus de place à un membre, ou remet la place par défaut |
 
 **Owner**
 
@@ -393,6 +401,14 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
   - Les scans passent dans une seule file pour tous les comptes. Le scan régulier fusionne les caches de tous les comptes et retire les doublons avant d'écrire. Une reconnexion ne rescanne que le compte concerné.
   - Le cache d'un compte peut être en retard (un pseudo changé que ce compte n'a pas encore reçu). Un scan ou une réaction ne peut donc jamais faire repasser un ancien nom devant le nouveau : seuls les relevés en direct (message, vocal, arrivée, frappe, changement de profil, fiche) avancent la date de dernière vue d'un ancien nom.
   - La page Collecte montre ce que chaque compte voit et apporte, et combien de serveurs sont communs à plusieurs comptes ou propres à un seul.
+- **Explorateur du dashboard** (page Collecte) :
+  - **Fouiller** : pseudos, noms affichés, surnoms et noms de serveur, sans tenir compte des majuscules, des accents ni des polices fantaisie, ou un ID Discord pour tous les noms d'une personne.
+  - **Filtrer** par type (pseudos, noms affichés, surnoms), par source (message, vocal, scan…), par serveur et par date : vus dans les 24 h, la semaine, le mois, ou pas vus depuis 90 jours. Trier par vus récemment, relevés récemment, pas vus depuis longtemps ou ordre alphabétique. 50 noms par page.
+  - **Supprimer** un nom (corbeille de la ligne), une sélection (cases à cocher, toute la page d'un clic) ou tous les résultats d'une recherche. Sans aucun filtre, le bouton devient **Tout effacer**. Chaque suppression demande une confirmation.
+  - **Garde-fous** : avant d'effacer plus de 1 000 noms, la base est sauvegardée. Si les résultats ont beaucoup grossi depuis l'affichage (plus de 10 % et 25 noms), rien n'est effacé et il faut relancer la recherche.
+  - **Annuler** : la dernière suppression se remet d'un clic, avec ses dates et sa source d'origine, quelle que soit sa taille (même « Tout effacer »). La corbeille est gardée dans la base : l'annulation marche encore après un redémarrage. Annuler un « Ne plus relever » relâche aussi la personne.
+  - **Ne plus relever** : depuis la fiche d'une personne. Ses noms sont oubliés et le bot n'en garde plus aucun, quel que soit le compte qui la voit. La carte « Ne plus relever » liste ces personnes, avec **Relever de nouveau**.
+  - Un nom supprimé revient si le bot revoit la personne avec ce nom. Pour l'empêcher, utilise **Ne plus relever**.
 - **Limite honnête** : Discord n'envoie au compte que ce qu'il voit. Une personne jamais croisée (aucun serveur commun, aucun message, aucun vocal) ne laisse aucun nom.
 
 **Fiche et recherche** : `yabujin info` (ou `infos`, `whois`, `ui`). L'ancienne commande `whowas` est fondue dedans.
@@ -430,21 +446,31 @@ Tape `yabujin`, un espace, puis la commande : `yabujin play nom du son`. Les maj
 Chaque owner et chaque membre de la whitelist a son coffre privé : des textes et des images rangés par catégorie. Personne ne voit le coffre d'un autre, sauf les owners.
 
 **Ranger**
-- Dans Discord : `yabujin coffre ajoute <catégorie> <texte>`, avec ou sans images jointes. Dans le dashboard : page **Coffre**, un texte ou des images glissées (ton coffre d'owner).
+- Dans Discord : `yabujin coffre <catégorie> <texte>`, avec ou sans images jointes (le mot `ajoute` est facultatif). En réponse à un message, `yabujin coffre <catégorie>` range ses images, ou son texte s'il n'y en a pas. Dans le dashboard : page **Coffre**, un texte ou des images glissées (ton coffre d'owner).
+- **Fautes de frappe** : `coffre chrche lait` ne range rien et répond « Tu voulais dire coffre cherche ? ». Une catégorie qui n'existe pas encore répond par un exemple au lieu de rester muette.
 - **Images** : PNG, JPEG, WebP, GIF et AVIF, 10 Mo au plus chacune, 10 par envoi. Elles sont vérifiées (vraie image, pas plus de 40 mégapixels, GIF de 120 images au plus), redressées, réduites à 2 560 px au plus et réenregistrées en WebP. Toutes leurs métadonnées sont retirées (position GPS, appareil, auteur). Un GIF animé reste animé.
 - **Doublons** : une image déjà présente dans ton coffre est refusée avec son numéro, et une image envoyée deux fois dans le même message n'est rangée qu'une fois.
 - Les pièces jointes ne sont téléchargées que depuis le CDN de Discord, avec une limite de taille et de temps.
 - Chaque objet reçoit un numéro qui ne sera jamais réutilisé, même après une suppression.
 
 **Retrouver**
-- Par catégorie, par type (images ou textes), par date (24 h, 7 jours, 30 jours) et par mots. Majuscules, accents et polices fantaisie ne comptent pas.
+- `coffre <catégorie>` ouvre une catégorie, `coffre <n°>` un objet. Par type (images ou textes), par date (24 h, 7 jours, 30 jours) et par mots avec `liste` et `cherche`. Majuscules, accents et polices fantaisie ne comptent pas.
 - Le dashboard montre tous les coffres (le tien en premier) en grille, avec la recherche en direct, les filtres et un clic pour ouvrir en grand, télécharger l'image ou copier le texte.
+
+**Corbeille, objets éphémères, partage, export**
+- **Corbeille** : `coffre supprime <n°>` ne détruit rien tout de suite. L'objet part à la corbeille pendant 30 jours, avec ses dates et sa catégorie, puis il est effacé pour de bon. `coffre corbeille` montre ce qu'elle contient et le temps qui reste à chaque objet, `coffre restaure <n°>` le remet à sa place (si sa catégorie a été verrouillée entre-temps, il faut d'abord la rouvrir). `coffre corbeille vide oui` efface tout de suite. Quand un envoi manque de place, les objets les plus anciens de la corbeille sont effacés d'abord : la corbeille ne bloque jamais un rangement.
+- **Objets éphémères** : un délai devant la catégorie (`coffre 2h codes wifi : 1234`, de 5 min à 365 jours) fait disparaître l'objet tout seul. Le coffre affiche « s'efface dans 1 h 59 ». Un objet expiré est effacé pour de bon, sans passer par la corbeille. Le ménage tourne au démarrage puis toutes les 15 minutes.
+- **Partage** : `coffre partage <n°> @ami` envoie une copie en MP (l'image ou le texte, avec ton nom et la catégorie) à une personne qui utilise le bot (owner ou whitelist). Elle la range dans son propre coffre en répondant au message avec `coffre <catégorie>`. 3 personnes au plus par partage, 10 partages par heure. On ne partage que depuis son propre coffre.
+- **Export** : `coffre export` envoie tout ton coffre en MP, en fichiers .zip de 9,5 Mo au plus (25 fichiers au plus, sinon exporte une catégorie à la fois avec `coffre export <catégorie>`). Dans le .zip : un dossier par catégorie, les images en WebP, les textes en .txt et un `sommaire.txt` qui liste tout. Ces messages ne s'effacent pas tout seuls. Un export toutes les 10 minutes. Depuis le compte du bot lui-même, utilise le dashboard.
+- **Dashboard** : bouton **Tout télécharger** (ou **Télécharger « catégorie »** avec un filtre) qui donne le .zip directement, bouton **Corbeille** avec **Restaurer** et **Vider la corbeille**, et choix de la durée (pour toujours, 1 h, 24 h, 7 jours, 30 jours) au moment de ranger.
 
 **Protéger**
 - **Réponses en MP** : quand un membre tape une commande du coffre dans un serveur, la réponse part en message privé et seul un petit avis reste dans le salon. La console note la commande sans son texte. Depuis le compte du bot lui-même, la réponse s'affiche là où la commande est tapée (Discord ne permet pas de s'écrire en MP) : utilise plutôt une conversation privée ou le dashboard.
 - **Verrous** : `coffre verrou <catégorie>` met une catégorie en lecture seule (rien ne s'ajoute ni ne se supprime). Le membre la rouvre avec `deverrou`. Un owner peut verrouiller la catégorie d'un membre : seul un owner peut alors la rouvrir.
 - **Mots interdits** (`VAULT_BANNED_WORDS`) : un texte ou un nom de catégorie qui en contient un est refusé, même écrit en majuscules, avec des accents ou en police fantaisie. Les owners n'y sont pas soumis.
-- **Place** : `VAULT_MAX_ITEMS` objets (500 par défaut) et `VAULT_MAX_MB` Mo (200 par défaut) par membre, 30 catégories au plus, 2 000 caractères par texte. Les owners n'ont pas de limite.
+- **Place : 1 Go par membre** (`VAULT_MAX_MB`, 1 024 Mo par défaut), images comprises. Chaque réponse montre la place utilisée (« 230 Mo sur 1 Go (22 %) »). À 90 %, le bot prévient : « bientôt plein : contacte Pawel pour plus de place ». Un envoi qui dépasse est refusé avec la place utilisée, la limite, le poids de l'envoi et le contact : « Pour plus de place, contacte Pawel ». Le contact se règle avec `VAULT_CONTACT_ID` (336328104693989376 par défaut) et `VAULT_CONTACT_NAME` (Pawel).
+- **Agrandir un coffre** : `coffre place @membre 5go` (ou `2go`, `500mo`, `1,5 Go`, jusqu'à 1 To), `coffre place @membre défaut` pour revenir à 1 Go. Réservé aux owners et au contact (qui doit être owner ou dans la whitelist pour que le bot l'écoute). Dans le dashboard, la page **Coffre** a un sélecteur « Place » sur le coffre de chaque membre (par défaut, 2, 5, 10, 25, 50 ou 100 Go).
+- **Garde-fous** : `VAULT_MAX_ITEMS` objets par membre (10 000 par défaut) contre le spam de petits textes, 30 catégories au plus, 2 000 caractères par texte. Les owners n'ont aucune limite.
 - `VAULT=false` coupe le coffre. Le contenu reste sur le disque.
 - **Sauvegarde** : la sauvegarde quotidienne de la base garde la liste du coffre et ses textes, mais pas les images de `data/coffre/`. Copie ce dossier si tu veux les garder ailleurs.
 
@@ -863,7 +889,7 @@ Les tokens donnent un accès complet aux comptes : ne les partage jamais et gard
 npm test
 ```
 
-459 tests en 20 s environ, sans Discord, sans toucher au vrai `.env` ni à `data/` : chaque test travaille dans un dossier temporaire et une base SQLite jetable.
+491 tests en 22 s environ, sans Discord, sans toucher au vrai `.env` ni à `data/` : chaque test travaille dans un dossier temporaire et une base SQLite jetable.
 
 | Fichier | Ce qui est vérifié |
 |---|---|
@@ -873,15 +899,15 @@ npm test
 | `env-file.test.js` | Écriture du `.env` : guillemets, retours à la ligne refusés, doublons fusionnés, sauvegarde, refus si le fichier a changé |
 | `guard.test.js` | Anti-spam : délai, rafale, silence, ban à la récidive, doublons, répétitions, owners |
 | `storage.test.js` | Whitelist et blacklist (owners intouchables, bans expirés), prevnames |
-| `images.test.js` | Chaque image du bot listée une fois, image réenregistrée sans métadonnées, emoji en carré 128 transparent, recadrage à la taille de l'ancienne, faux fichier, fichier vide, trop lourd ou trop petit et place inconnue refusés, retour à l'ancienne dans les deux sens, 5 versions gardées, aperçu léger |
+| `images.test.js` | Chaque image du bot listée une fois, image réenregistrée sans métadonnées, emoji en carré 128 transparent, recadrage à la taille de l'ancienne, faux fichier, fichier vide, trop lourd ou trop petit et place inconnue refusés, retour à l'ancienne dans les deux sens, bonne version même après plusieurs envois dans la même seconde, 5 versions gardées, aperçu léger |
 | `accounts.test.js` | Token jamais montré (4 derniers caractères), test auprès de Discord, token refusé, faux, déjà branché ou de bot, ajout au `.env` avec copie puis connexion, token retiré si la connexion échoue, 8 comptes en plus au plus, retrait (jamais le principal), synchro du profil un compte à la fois avec bannière sautée sans Nitro, arrêt net sur captcha |
-| `collect-api.test.js` | Comptes listés sans token, token refusé jamais écrit, image reçue seulement avec l'en-tête du panneau, aperçu, routes de la collecte fermées sans session, recherche par nom ou par ID, recherche trop courte refusée, historique d'une personne, derniers relevés, statistiques sur 14 jours, lecture seule, scan, sauvegarde et oubli depuis le panneau |
-| `collect.test.js` | Source de chaque relevé, base qui refuse d'écrire puis réessai sans perte, attente gardée à l'arrêt et reprise, fichier d'attente abîmé mis de côté, scans par lots, événements écoutés (messages, réactions, frappe, vocal, arrivées), nouveau scan après reconnexion et sur un nouveau serveur, plusieurs comptes (même relevé écrit une fois, serveurs différents réunis, caches fusionnés, ancien nom jamais remis devant, compte retiré), totaux et nouveaux par jour, sauvegarde vérifiée et 7 jours gardés, carte Collecte du dashboard |
+| `collect-api.test.js` | Comptes listés sans token, token refusé jamais écrit, image reçue seulement avec l'en-tête du panneau, aperçu, routes de la collecte fermées sans session, explorateur (texte sans accent, nom de serveur, ID, type, source, serveur, période, recherche trop courte et serveur invalide refusés), suppression d'une sélection puis annulation à l'identique, suppression par filtre, « tout » jamais effacé sans le demander, résultats qui ont changé refusés, personne ignorée jamais relevée puis relâchée, historique d'une personne, derniers relevés, statistiques sur 14 jours, lecture seule, scan, sauvegarde et oubli depuis le panneau |
+| `collect.test.js` | Source de chaque relevé, base qui refuse d'écrire puis réessai sans perte, attente gardée à l'arrêt et reprise, fichier d'attente abîmé mis de côté, fichier d'attente gardé tant que la base refuse d'écrire, corbeille gardée dans la base après un redémarrage, ancienne corbeille gardée quand une suppression ne trouve rien, tri piégé ignoré, annuler l'oubli d'une personne ignorée qui la relâche, relevés en attente d'une personne ignorée jamais écrits, écouteurs retirés avec le compte et compte jamais attaché deux fois, lot de membres compté comme un événement, scans par lots, événements écoutés (messages, réactions, frappe, vocal, arrivées), nouveau scan après reconnexion et sur un nouveau serveur, plusieurs comptes (même relevé écrit une fois, serveurs différents réunis, caches fusionnés, ancien nom jamais remis devant, compte retiré), totaux et nouveaux par jour, sauvegarde vérifiée et 7 jours gardés, carte Collecte du dashboard |
 | `people.test.js` | Polices fantaisie ramenées au texte simple, recherche de pseudo classée (exact, début, milieu), ancienne base préparée une seule fois avec index, compteur de commandes, fiche tirée du profil Discord ou de l'historique seul, carte image rendue, commande `info` (fiche, recherche, mention, pseudo trop court, aucun résultat) et absence des anciennes commandes `whowas` et `note`, à travers le vrai routeur |
 | `cards.test.js` | Thème rouge : aide, lecture, file (même très longue), état et listes en 2400×1528 PNG à fond transparent (coin vide vérifié) sans réseau et sous la limite d'envoi, nom de fichier en .png, confirmations et erreurs en bandeau transparent, une icône dédiée par commande de l'aide, pochettes et avatars transmis à la file et au bandeau |
 | `player.test.js` | Salon vocal plein ou interdit : refus immédiat, sans attendre le délai de connexion de Discord |
 | `crossfade.test.js` | Vrai lecteur, vraie librairie et vrai ffmpeg sur un faux salon vocal : la musique suivante prend la main au moment exact du fondu, sans trou dans le son, sans trame de silence, caméra jamais coupée |
-| `vault.test.js` | Coffre-fort : textes et images rangés par catégorie, doublons refusés, faux fichiers, SVG et images minuscules refusés, métadonnées retirées, GIF gardé animé, mots interdits même déguisés, quotas des membres et pas des owners, verrous membre et owner, numéros jamais réutilisés, fichiers effacés avec l'objet, filtres et recherche, ajouts simultanés. Commande : texte sur plusieurs lignes, catégorie entre guillemets, réponse en MP, coffre d'un autre fermé aux membres, pièces jointes hors Discord refusées avec la raison. Panneau : session, en-tête obligatoire pour l'envoi, aucun nom de fichier exposé, chemin piégé, actions |
+| `vault.test.js` | Coffre-fort : textes et images rangés par catégorie, doublons refusés, faux fichiers, SVG et images minuscules refusés, métadonnées retirées, GIF gardé animé, mots interdits même déguisés, quotas des membres et pas des owners, verrous membre et owner, numéros jamais réutilisés, fichiers effacés avec l'objet, filtres et recherche, ajouts simultanés. Commande : texte sur plusieurs lignes, catégorie entre guillemets, réponse en MP (même pour une erreur en cours de route), coffre d'un autre fermé aux membres, pièces jointes hors Discord refusées avec la raison, rangement sans « ajoute », catégorie et objet ouverts par leur nom ou numéro, faute de frappe repérée, texte du message auquel on répond, aide quand le coffre est vide. Place : 1 Go par défaut, envoi trop lourd refusé avec la place, message « contacte Pawel » plein ou presque, place agrandie par un owner ou Pawel et refusée aux membres, tailles en Go, Mo et To. Corbeille : supprimer, restaurer, vider, numéros jamais réutilisés, fichier gardé quand une image revient, ménage après 30 jours et à l'heure des objets éphémères, corbeille la plus ancienne libérée quand la place manque. Partage en MP seulement à quelqu'un qui utilise le bot. Export .zip en MP avec sommaire (pas depuis le compte du bot), d'une seule catégorie, catégorie vide refusée, catégorie nommée comme un périphérique Windows (« Aux », « Con »…) extractible. MP fermés : avis dans le salon sans rien du coffre, et l'export n'est pas bloqué 10 minutes pour rien. Panneau : session, en-tête obligatoire pour l'envoi, aucun nom de fichier exposé, chemin piégé, actions, téléchargement .zip du coffre ou d'une catégorie |
 | `router.test.js` | Préfixe, alias, inconnus et bannis ignorés, commandes owner, serveurs autorisés, sanction du spam, erreurs internes masquées |
 | `parsers.test.js` | Liens d'invitation, choix des comptes, dédoublonnage multi-comptes, liens TikTok piégés |
 | `dashboard.test.js` | Vrai serveur local : hôte étranger refusé, clé, cookie strict, API fermée sans session, anti-CSRF, origine étrangère, corps trop lourd, noms piégés |
@@ -989,7 +1015,8 @@ src/
   images.js             images du bot : liste, envoi vérifié et nettoyé, anciennes versions
   collect.js            collecte des pseudos : un coordinateur pour tous les comptes, événements, scans par lots
   names.js              historique des pseudos (prevnames) avec source, file d'écriture et recherche
-  vault.js              coffre-fort : catégories, images vérifiées et nettoyées, filtres, verrous, quotas
+  vault.js              coffre-fort : catégories, images vérifiées et nettoyées, filtres, verrous, quotas, corbeille, éphémères
+  zip.js                écriture de fichiers .zip sans dépendance (export du coffre)
   fold.js               forme simple d'un nom (accents, polices fantaisie, petites capitales)
   person.js             fiche : profil Discord public et données du bot réunis
   usage.js              compteur de commandes par personne
@@ -998,12 +1025,12 @@ src/
     server.js           serveur web local : clé, cookie, sécurité, fichiers, flux temps réel
     journal.js          journal des événements de la console et compteurs sur 7 jours
     collect-api.js      lecture de la collecte : recherche, fiche, derniers relevés, statistiques
-    vault-api.js        lecture des coffres pour le panneau : liste, contenu filtré, images, envoi
+    vault-api.js        lecture des coffres pour le panneau : liste, contenu filtré, corbeille, images, envoi, export .zip
     accounts.js         comptes : token testé, ajout et retrait dans le .env, synchro du profil espacée
     state.js            état lu en direct : comptes, lecture, accès, système, collecte
     actions.js          actions autorisées depuis le panneau, toutes vérifiées (lecture, pause, position…)
     library.js          bibliothèque : dossier Musique, envois de fichiers, chemins verrouillés
-    settings-schema.js  les 72 réglages du .env : catégories, libellés, bornes, validation
+    settings-schema.js  les 74 réglages du .env : catégories, libellés, bornes, validation
     settings.js         lecture et enregistrement des réglages, secrets masqués
     env-file.js         écriture sûre du .env : vérification, sauvegarde, écriture atomique
     previews.js         aperçus des thèmes de cartes et images des catégories
@@ -1014,7 +1041,7 @@ src/
     playback.js         play, video, tiktok, quran, tiktoklive, skip, queue, vol, join, help
     admin.js            stop, wl, unwl, bl, unbl, clean, status
     names.js            prevnames, info (fiche et recherche), delnames
-    vault.js            coffre : ajoute, liste, cherche, voir, supprime, verrou, réponses en MP
+    vault.js            coffre : ajoute, liste, cherche, voir, supprime, verrou, corbeille, partage, export, réponses en MP
   security/
     access.js           owners, whitelist, blacklist
     guard.js            anti-spam

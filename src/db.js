@@ -33,6 +33,21 @@ CREATE TABLE IF NOT EXISTS names (
   PRIMARY KEY (user_id, kind, scope, value)
 );
 CREATE INDEX IF NOT EXISTS names_by_user ON names (user_id, last_seen);
+CREATE TABLE IF NOT EXISTS names_trash (
+  user_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT '',
+  scope_name TEXT,
+  value TEXT NOT NULL,
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  folded TEXT NOT NULL DEFAULT '',
+  source TEXT
+);
+CREATE TABLE IF NOT EXISTS names_ignored (
+  user_id TEXT PRIMARY KEY,
+  added_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS vault_categories (
   owner_id TEXT NOT NULL,
   key TEXT NOT NULL,
@@ -56,7 +71,15 @@ CREATE TABLE IF NOT EXISTS vault_items (
   bytes INTEGER NOT NULL DEFAULT 0,
   animated INTEGER NOT NULL DEFAULT 0,
   sha256 TEXT,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  deleted_at INTEGER,
+  expires_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS vault_quotas (
+  owner_id TEXT PRIMARY KEY,
+  megabytes INTEGER NOT NULL,
+  set_by TEXT,
+  set_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS vault_counters (
   owner_id TEXT PRIMARY KEY,
@@ -109,6 +132,17 @@ function migrateJson(db, { accessFile }) {
 
 const FOLD_BATCH = 5_000;
 
+function migrateVault(db) {
+  const columns = db.prepare("PRAGMA table_info(vault_items)").all().map((column) => column.name);
+  if (!columns.includes("deleted_at")) {
+    db.exec("ALTER TABLE vault_items ADD COLUMN deleted_at INTEGER");
+  }
+  if (!columns.includes("expires_at")) {
+    db.exec("ALTER TABLE vault_items ADD COLUMN expires_at INTEGER");
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS vault_by_state ON vault_items (deleted_at, expires_at)");
+}
+
 function migrateNames(db) {
   const columns = db.prepare("PRAGMA table_info(names)").all().map((column) => column.name);
   if (!columns.includes("folded")) {
@@ -119,6 +153,7 @@ function migrateNames(db) {
   }
   db.exec("CREATE INDEX IF NOT EXISTS names_by_folded ON names (folded)");
   db.exec("CREATE INDEX IF NOT EXISTS names_by_first ON names (first_seen)");
+  db.exec("CREATE INDEX IF NOT EXISTS names_by_last ON names (last_seen)");
   if (db.prepare("SELECT 1 FROM meta WHERE key = 'names_folded'").get()) {
     return 0;
   }
@@ -157,6 +192,7 @@ export function openDatabase({ file, accessFile }) {
   db.exec("PRAGMA foreign_keys = ON");
   db.exec("PRAGMA busy_timeout = 3000");
   db.exec(SCHEMA);
+  migrateVault(db);
   const migrated = { ...migrateJson(db, { accessFile }), folded: migrateNames(db), notesDropped: dropNotes(db) };
   return { db, migrated };
 }

@@ -1,3 +1,4 @@
+import { TRASH_DAYS, sizeLabel } from "../vault.js";
 import { ENFORCER, NAME, TAGLINE, WORDMARK } from "../brand.js";
 import { foldName, nameLabel } from "../fold.js";
 import { ICON, clean, code, divider, duration, ink, link, plain, plate, progress, span, toast as textToast } from "./theme.js";
@@ -251,6 +252,12 @@ function personChips(person) {
   return chips;
 }
 
+function vaultRoom(usage, unlimited) {
+  if (unlimited) return `${sizeLabel(usage.bytes)} utilisés · place illimitée`;
+  const percent = usage.maxBytes ? Math.min(100, Math.round((usage.bytes / usage.maxBytes) * 100)) : 0;
+  return `${sizeLabel(usage.bytes)} sur ${sizeLabel(usage.maxBytes)} (${percent} %)`;
+}
+
 function reply(text, card, caption = null) {
   return { text, card, caption };
 }
@@ -420,17 +427,17 @@ export const view = {
       ["prevnames @user", "tous les anciens pseudos"],
     ];
     const vault = [
-      ["coffre ajoute <catégorie> <texte>", "ranger un texte ou des images jointes dans ton coffre privé"],
-      ["coffre liste [catégorie] [images|textes] [7j]", "parcourir avec des filtres"],
-      ["coffre cherche <mots> · coffre voir <n°>", "retrouver, ouvrir (réponses en MP)"],
-      ["coffre verrou <catégorie> · supprime <n°>", "lecture seule, ménage"],
+      ["coffre <catégorie> <texte>", "ranger un texte ou des images jointes (ou en réponse à un message) dans ton coffre privé"],
+      ["coffre <catégorie> · coffre <n°>", "ouvrir une catégorie, un objet (réponses en MP)"],
+      ["coffre cherche <mots> · liste images 7j", "retrouver, filtrer"],
+      ["coffre place · coffre aide", "ta place utilisée et ta limite, le mode d'emploi"],
     ];
     const owner = [
       ["stop", "tout arrêter et quitter le vocal"],
       ["wl @user · unwl @user", "whitelist (wl seul : liste)"],
       ["bl @user [2h] · unbl @user", "blacklist (bl seul : liste)"],
       ["delnames @user", "effacer ses anciens pseudos"],
-      ["coffre @user", "ouvrir le coffre d'un membre"],
+      ["coffre @user · coffre place @user 5go", "ouvrir le coffre d'un membre, lui donner plus de place"],
       ["join <id du salon>", "rejoindre un salon précis"],
       ["clean · status", "ménage, état du bot"],
     ];
@@ -512,15 +519,48 @@ export const view = {
     });
   },
 
-  vaultOverview({ ownerId, self, categories, usage, prefix }) {
-    const where = self ? "Ton coffre" : `Coffre de <@${ownerId}>`;
-    const megabytes = (usage.bytes / 1024 / 1024).toFixed(1).replace(".", ",");
-    const room = usage.maxItems ? ` / ${usage.maxItems}` : "";
-    const subtitle = `${plural(usage.items, "objet")}${room} · ${megabytes} Mo`;
-    const hint = `${prefix}coffre ajoute <catégorie> <texte> (+ images) · liste · cherche <mots> · voir <n°>`;
+  vaultHelp({ prefix, self = true, usage = null, unlimited = false, contact = null }) {
+    const command = `${prefix}coffre`;
+    const rows = [
+      ["Ranger", `${command} idées acheter du lait`, "range un texte dans la catégorie « idées »"],
+      ["Images", `${command} memes + images jointes`, "range les images, le texte devient leur légende"],
+      ["Réponse", `réponds à un message : ${command} memes`, "range les images ou le texte de ce message"],
+      ["Ouvrir", `${command} memes · ${command} 12`, "ouvre une catégorie, ou l'objet n°12"],
+      ["Trouver", `${command} cherche lait`, "cherche dans tout le coffre"],
+      ["Durée", `${command} 24h idées code wifi`, "s'efface tout seul (30min, 2h, 7j…)"],
+      ["Partage", `${command} partage 12 @ami`, "envoie une copie en MP à un membre"],
+      ["Export", `${command} export`, "tout ton coffre en .zip dans tes MP"],
+      ["Effacer", `${command} supprime 12`, `à la corbeille ${TRASH_DAYS} jours`],
+      ["Retour", `${command} restaure 12`, "le récupère depuis la corbeille"],
+      ["Place", `${command} place`, "ta place utilisée et ta limite"],
+      ["Filtrer", `${command} liste images 7j`, "images ou textes, 24h, 7j, 30j"],
+      ["Verrou", `${command} verrou memes`, "met une catégorie en lecture seule"],
+    ].map(([badge, text, meta]) => ({ badge, text: code(text), meta }));
+    const extra = `Aussi : ${command} supprime 12 (corbeille ${TRASH_DAYS} j) · restaure 12 · corbeille · place · verrou memes`;
+    const space = usage ? vaultRoom(usage, unlimited) : null;
+    const more = !unlimited && contact ? `Plus de place : contacte ${contact.name} (<@${contact.id}>)` : null;
+    const subtitle = [space ? `${self ? "Ta place" : "Place"} : ${space}` : null, "réponses en MP"].filter(Boolean).join(" · ");
+    const text = [`${divider("Coffre")} · ${self ? "Ton coffre privé" : "Coffre privé"}`, ...rows.map((row) => `> ${row.text} · ${row.meta}`), `-# ${[subtitle, more].filter(Boolean).join(" · ")}`].join("\n").slice(0, 1990);
+    return reply(text, {
+      kicker: `${ICON.shield} Coffre`,
+      command: "coffre aide",
+      title: self ? "Ton coffre privé" : "Coffre privé",
+      subtitle,
+      sections: [{ heading: "Comment ça marche", rows: rows.slice(0, 8) }],
+      footer: [extra, more].filter(Boolean).join(" · "),
+    });
+  },
+
+  vaultOverview({ ownerId, self, categories, usage, prefix, unlimited = false, contact = null }) {
     if (categories.length === 0) {
-      return toast(ICON.shield, `${where} est vide. Range un texte ou des images : ${code(`${prefix}coffre ajoute idées mon texte`)}`);
+      return view.vaultHelp({ prefix, self, usage, unlimited, contact });
     }
+    const where = self ? "Ton coffre" : `Coffre de <@${ownerId}>`;
+    const space = vaultRoom(usage, unlimited);
+    const subtitle = `${plural(usage.items, "objet")} · ${space}`;
+    const hint = usage.nearlyFull && !unlimited && contact
+      ? `Bientôt plein : contacte ${contact.name} (<@${contact.id}>) pour plus de place`
+      : `${prefix}coffre <catégorie> pour l'ouvrir · ${prefix}coffre <catégorie> <texte> pour ranger · ${prefix}coffre aide`;
     const lockOf = (category) => (category.locked === 2 ? `${ICON.lock} owner · ` : category.locked === 1 ? `${ICON.lock} ` : "");
     const stateOf = (category) => (category.locked === 2 ? "Owner" : category.locked === 1 ? "Verrou" : "Libre");
     const shown = categories.slice(0, 20);
@@ -536,7 +576,31 @@ export const view = {
       title: where,
       subtitle,
       avatarUser: self ? null : ownerId,
+      fields: [["Place", unlimited ? "Illimitée" : `${sizeLabel(usage.bytes)} / ${sizeLabel(usage.maxBytes)}`], ["Objets", String(usage.items)], ["Catégories", String(categories.length)]],
       sections: [{ heading: "Catégories", rows }],
+      footer: hint,
+    });
+  },
+
+  vaultTrash({ ownerId, self, items, total, bytes, page, pages, prefix }) {
+    const where = self ? "Ta corbeille" : `Corbeille de <@${ownerId}>`;
+    if (items.length === 0) {
+      return toast(ICON.broom, `${where} est vide. Un objet supprimé y reste ${TRASH_DAYS} jours avant d'être effacé pour de bon.`);
+    }
+    const rows = items.map((item) => ({
+      badge: String(item.number),
+      text: item.kind === "image" ? `${item.animated ? "GIF" : "Image"} ${item.width} × ${item.height}${item.text ? ` · ${clean(item.text, 50)}` : ""}` : clean(item.text.replace(/\s+/g, " "), 70),
+      meta: `${clean(item.category, 30)} · supprimé ${stamp(item.deletedAt)} · effacé pour de bon ${stamp(item.purgeAt)}`,
+    }));
+    const subtitle = `${plural(total, "objet")} · ${sizeLabel(bytes)}${pages > 1 ? ` · page ${page}/${pages}` : ""}`;
+    const hint = `${prefix}coffre restaure <n°> pour le récupérer · ${prefix}coffre corbeille vide pour tout effacer`;
+    const text = [`${divider("Coffre")} · ${where}`, ...rows.map((row) => `> ${code(`n°${row.badge}`)} ${row.text} · ${row.meta}`), `-# ${subtitle} · ${hint}`].join("\n").slice(0, 1990);
+    return reply(text, {
+      kicker: `${ICON.broom} Corbeille`,
+      command: "coffre corbeille",
+      title: where,
+      subtitle,
+      sections: [{ rows }],
       footer: hint,
     });
   },
@@ -550,17 +614,18 @@ export const view = {
     const rows = items.map((item) => ({
       badge: String(item.number),
       text: item.kind === "image" ? `${item.animated ? "GIF" : "Image"} ${item.width} × ${item.height}${item.text ? ` · ${clean(item.text, 50)}` : ""}` : clean(item.text.replace(/\s+/g, " "), 70),
-      meta: `${clean(item.category, 30)} · ${stamp(item.createdAt)}`,
+      meta: `${clean(item.category, 30)} · ${stamp(item.createdAt)}${item.expiresAt ? ` · s'efface ${stamp(item.expiresAt)}` : ""}`,
     }));
+    const next = pages > page ? ` · page suivante : coffre liste page ${page + 1}` : "";
     const subtitle = `${plural(total, "objet")}${described ? ` · ${described}` : ""}${pages > 1 ? ` · page ${page}/${pages}` : ""}`;
-    const text = [`${divider("Coffre")} · ${where}`, ...rows.map((row) => `> ${code(`n°${row.badge}`)} ${row.text} · ${row.meta}`), `-# ${subtitle} · coffre voir <n°> pour l'ouvrir`].join("\n").slice(0, 1990);
+    const text = [`${divider("Coffre")} · ${where}`, ...rows.map((row) => `> ${code(`n°${row.badge}`)} ${row.text} · ${row.meta}`), `-# ${subtitle} · coffre <n°> pour l'ouvrir${next}`].join("\n").slice(0, 1990);
     return reply(text, {
       kicker: `${ICON.shield} Coffre`,
       command: "coffre liste",
       title: where,
       subtitle,
       sections: [{ rows }],
-      footer: "coffre voir <n°> pour l'ouvrir",
+      footer: `coffre <n°> pour l'ouvrir${next}`,
     });
   },
 
@@ -568,24 +633,35 @@ export const view = {
     const where = self ? "Ton coffre" : `Coffre de <@${ownerId}>`;
     const head = `n°${item.number} · ${clean(item.category, 30)}`;
     const paragraphs = item.text ? item.text.split(/\n+/).map((line) => line.trim()).filter(Boolean) : [];
-    const details = item.kind === "image" ? `${item.animated ? "GIF animé" : "Image"} ${item.width} × ${item.height} · ${Math.max(1, Math.round(item.bytes / 1024))} Ko` : plural(item.text.length, "caractère");
-    const text = [`${divider("Coffre")} · ${where} · **${head}**`, ...paragraphs.map((line) => `> ${clean(line, 400)}`), `-# ${details} · rangé ${stamp(item.createdAt)}`].join("\n").slice(0, 1990);
+    const details = item.kind === "image" ? `${item.animated ? "GIF animé" : "Image"} ${item.width} × ${item.height} · ${sizeLabel(item.bytes)}` : plural(item.text.length, "caractère");
+    const expiry = item.expiresAt ? ` · s'efface ${stamp(item.expiresAt)}` : "";
+    const text = [`${divider("Coffre")} · ${where} · **${head}**`, ...paragraphs.map((line) => `> ${clean(line, 400)}`), `-# ${details} · rangé ${stamp(item.createdAt)}${expiry}`].join("\n").slice(0, 1990);
     return reply(text, {
       kicker: `${ICON.shield} Coffre`,
       command: `coffre voir ${item.number}`,
       title: head,
-      subtitle: `${details} · rangé ${stamp(item.createdAt, "f")}`,
+      subtitle: `${details} · rangé ${stamp(item.createdAt, "f")}${expiry}`,
       sections: paragraphs.length ? [{ rows: paragraphs.slice(0, 14).map((line) => ({ text: clean(line, 160) })) }] : [],
       footer: where,
     });
   },
 
-  vaultAdded({ added, skipped, category }) {
+  vaultAdded({ added, skipped, category, usage = null, unlimited = false, contact = null, expiresAt = null }) {
     const numbers = added.map((item) => `n°${item.number}`).join(", ");
     const images = added.filter((item) => item.kind === "image").length;
     const what = images ? plural(images, "image") : "texte";
     const ignored = skipped.length ? ` · ignoré : ${skipped.map((entry) => `${clean(entry.name, 30)} (${clean(entry.reason, 60)})`).join(", ")}` : "";
-    return toast(ICON.shield, `Rangé dans « ${clean(category, 30)} » : ${what} ${numbers}${ignored}`);
+    const space = usage ? ` · ${vaultRoom(usage, unlimited)}` : "";
+    const warning = usage?.nearlyFull && !unlimited ? ` · bientôt plein${contact ? ` : contacte ${contact.name} (<@${contact.id}>) pour plus de place` : ""}` : "";
+    const expiry = expiresAt ? ` · s'efface ${stamp(expiresAt)}` : "";
+    return toast(ICON.shield, `Rangé dans « ${clean(category, 30)} » : ${what} ${numbers}${expiry}${ignored}${space}${warning}`);
+  },
+
+  vaultSpace({ ownerId, self, usage, unlimited = false, contact = null }) {
+    const whose = self ? "Ton coffre" : `Coffre de <@${ownerId}>`;
+    const more = unlimited ? "" : contact ? ` · plus de place : contacte ${contact.name} (<@${contact.id}>)` : "";
+    const custom = usage.custom && !unlimited ? " (place agrandie)" : "";
+    return toast(ICON.shield, `${whose} : ${vaultRoom(usage, unlimited)}${custom} · ${plural(usage.items, "objet")}${more}`);
   },
 
   prevnames(targetId, entries) {

@@ -15,6 +15,23 @@ const FIELD_GAP = String.fromCharCode(1);
 const ENTRY_GAP = String.fromCharCode(2);
 const NAME_SOURCES = Object.freeze(["message", "user", "member", "join", "voice", "reaction", "typing", "lookup", "scan"]);
 const CACHED_SOURCES = ["scan", "reaction"];
+const NAME_KINDS = Object.freeze(["username", "display", "nickname"]);
+const SNOWFLAKE = /^\d{15,21}$/;
+const DAY_MS = 86_400_000;
+const EXPLORE_PAGE = 50;
+const SELECTION_MAX = 50;
+const QUERY_MAX = 80;
+const ROW_FIELDS = "user_id, kind, scope, scope_name, value, first_seen, last_seen, folded, source";
+const SORTS = Object.freeze({ recent: "last_seen DESC", ancien: "last_seen ASC", nouveau: "first_seen DESC", nom: "folded ASC, last_seen DESC" });
+const PERIODS = Object.freeze({ "24h": [1, ">="], "7j": [7, ">="], "30j": [30, ">="], "90j+": [90, "<"] });
+
+export class CollectError extends Error {}
+
+class NothingMoved extends Error {}
+
+function plural(count, word) {
+  return `${count} ${word}${count > 1 ? "s" : ""}`;
+}
 
 function fingerprint(text) {
   let hash = 0x811c9dc5;
@@ -51,6 +68,8 @@ export class NameBook {
   #retryTimer = null;
   #retryDelay = RETRY_FIRST_MS;
   #pendingFile;
+  #ignored;
+  #trash = null;
   #health = { day: "", written: 0, bySource: {}, lastEventAt: null, lastWriteAt: null, lastScan: null, duplicates: 0, dropped: 0, restored: 0, lastError: null, lastErrorAt: null };
 
   constructor({ db, pendingFile = null }) {
@@ -68,6 +87,19 @@ export class NameBook {
       `),
       history: db.prepare("SELECT kind, scope, scope_name, value, first_seen, last_seen, source FROM names WHERE user_id = ? ORDER BY last_seen DESC"),
       clear: db.prepare("DELETE FROM names WHERE user_id = ?"),
+      dropEntry: db.prepare("DELETE FROM names WHERE rowid = ? AND user_id = ?"),
+      trashEntry: db.prepare(`INSERT INTO names_trash (${ROW_FIELDS}) SELECT ${ROW_FIELDS} FROM names WHERE rowid = ? AND user_id = ?`),
+      trashUser: db.prepare(`INSERT INTO names_trash (${ROW_FIELDS}) SELECT ${ROW_FIELDS} FROM names WHERE user_id = ?`),
+      trashEmpty: db.prepare("DELETE FROM names_trash"),
+      trashSave: db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('names_trash', ?)"),
+      trashLoad: db.prepare("SELECT value FROM meta WHERE key = 'names_trash'"),
+      trashForget: db.prepare("DELETE FROM meta WHERE key = 'names_trash'"),
+      restoreAll: db.prepare(`INSERT INTO names (${ROW_FIELDS}) SELECT ${ROW_FIELDS} FROM names_trash WHERE true
+        ON CONFLICT (user_id, kind, scope, value) DO UPDATE SET first_seen = MIN(names.first_seen, excluded.first_seen), last_seen = MAX(names.last_seen, excluded.last_seen), source = COALESCE(excluded.source, names.source)`),
+      servers: db.prepare("SELECT scope, MAX(scope_name) AS name, COUNT(*) AS total FROM names WHERE kind = 'nickname' AND scope <> '' GROUP BY scope ORDER BY total DESC LIMIT 300"),
+      ignoredAll: db.prepare("SELECT user_id, added_at FROM names_ignored ORDER BY added_at DESC"),
+      ignore: db.prepare("INSERT INTO names_ignored (user_id, added_at) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING"),
+      unignore: db.prepare("DELETE FROM names_ignored WHERE user_id = ?"),
       people: db.prepare("SELECT COUNT(DISTINCT user_id) AS total FROM names"),
       prefix: db.prepare("SELECT user_id, kind, scope_name, value, folded, first_seen, last_seen, source FROM names WHERE folded >= ? AND folded < ? ORDER BY last_seen DESC LIMIT ?"),
       inside: db.prepare("SELECT user_id, kind, scope_name, value, folded, first_seen, last_seen, source FROM names WHERE instr(folded, ?) > 1 ORDER BY last_seen DESC LIMIT ?"),
@@ -78,6 +110,8 @@ export class NameBook {
       namesPerDay: db.prepare("SELECT CAST((first_seen + ?) / 86400000 AS INTEGER) AS day, COUNT(*) AS total FROM names WHERE first_seen >= ? GROUP BY day"),
       peoplePerDay: db.prepare("SELECT CAST((first + ?) / 86400000 AS INTEGER) AS day, COUNT(*) AS total FROM (SELECT MIN(first_seen) AS first FROM names GROUP BY user_id) WHERE first >= ? GROUP BY day"),
     };
+    this.#ignored = new Set(this.#statements.ignoredAll.all().map((row) => row.user_id));
+    this.#trash = this.#loadTrash();
     this.#restore();
   }
 
@@ -100,7 +134,7 @@ export class NameBook {
   }
 
   #sighting(user, member, now, source) {
-    if (!user?.id || user.bot) {
+    if (!user?.id || user.bot || this.#ignored.has(String(user.id))) {
       return null;
     }
     const entries = this.#entries(user, member);
@@ -119,6 +153,9 @@ export class NameBook {
   }
 
   #store(item) {
+    if (this.#ignored.has(item.userId)) {
+      return;
+    }
     for (const [kind, scope, scopeName, value] of item.entries) {
       this.#statements.upsert.run(item.userId, kind, scope, scopeName, value, item.at, item.at, foldName(value), item.source);
     }
@@ -206,7 +243,11 @@ export class NameBook {
     }
     const waiting = this.#pending;
     this.#pending = [];
-    return this.#commit(waiting);
+    const saved = this.#commit(waiting);
+    if (saved && this.#pendingFile) {
+      rmSync(this.#pendingFile, { force: true });
+    }
+    return saved;
   }
 
   record(user, member = null, source = "message") {
@@ -256,10 +297,11 @@ export class NameBook {
       renameSync(this.#pendingFile, `${this.#pendingFile}.illisible`);
       return;
     }
-    rmSync(this.#pendingFile, { force: true });
     const items = (Array.isArray(parsed) ? parsed : []).map(cleanItem).filter(Boolean);
     this.#health.restored = items.length;
-    this.#commit(items);
+    if (this.#commit(items)) {
+      rmSync(this.#pendingFile, { force: true });
+    }
   }
 
   close() {
@@ -271,8 +313,14 @@ export class NameBook {
     clearTimeout(this.#retryTimer);
     this.#retryTimer = null;
     if (this.#pendingFile) {
-      writeFileSync(`${this.#pendingFile}.tmp`, JSON.stringify(this.#pending));
-      renameSync(`${this.#pendingFile}.tmp`, this.#pendingFile);
+      try {
+        writeFileSync(`${this.#pendingFile}.tmp`, JSON.stringify(this.#pending));
+        renameSync(`${this.#pendingFile}.tmp`, this.#pendingFile);
+      } catch (error) {
+        this.#health.lastError = `attente non gardée : ${String(error?.message ?? error).slice(0, 160)}`;
+        this.#health.lastErrorAt = Date.now();
+        return -this.#pending.length;
+      }
     }
     return this.#pending.length;
   }
@@ -356,8 +404,211 @@ export class NameBook {
     return list;
   }
 
-  clear(userId) {
+  #loadTrash() {
+    try {
+      const saved = JSON.parse(this.#statements.trashLoad.get()?.value ?? "null");
+      return Number.isInteger(saved?.count) && saved.count > 0 ? saved : null;
+    } catch {
+      return null;
+    }
+  }
+
+  #moveToTrash(work, describe, ignored = null) {
+    let saved;
+    try {
+      saved = transaction(this.#db, () => {
+        this.#statements.trashEmpty.run();
+        const count = work();
+        if (!count) {
+          throw new NothingMoved();
+        }
+        const trash = { count, label: describe(count), at: Date.now(), ...(ignored ? { ignored } : {}) };
+        this.#statements.trashSave.run(JSON.stringify(trash));
+        return trash;
+      });
+    } catch (error) {
+      if (error instanceof NothingMoved) {
+        return 0;
+      }
+      throw error;
+    }
+    this.#trash = saved;
     this.#seen.clear();
-    return Number(this.#statements.clear.run(userId).changes);
+    return saved.count;
+  }
+
+  #forget(userId, ignored = null) {
+    return this.#moveToTrash(() => {
+      this.#statements.trashUser.run(userId);
+      return Number(this.#statements.clear.run(userId).changes);
+    }, (count) => `${plural(count, "nom")} d'une personne`, ignored);
+  }
+
+  clear(userId) {
+    return this.#forget(String(userId));
+  }
+
+  #filter(filters = {}, now = Date.now()) {
+    const where = [];
+    const params = [];
+    const query = String(filters.q ?? "").replace(/\s+/g, " ").trim().slice(0, QUERY_MAX);
+    if (SNOWFLAKE.test(query)) {
+      where.push("user_id = ?");
+      params.push(query);
+    } else if (query) {
+      const needle = foldName(query);
+      if (needle.length < SEARCH_MIN_LENGTH) {
+        throw new CollectError("Tape au moins 2 lettres.");
+      }
+      where.push("(instr(folded, ?) > 0 OR instr(lower(COALESCE(scope_name, '')), ?) > 0)");
+      params.push(needle, query.toLowerCase());
+    }
+    if (NAME_KINDS.includes(filters.kind)) {
+      where.push("kind = ?");
+      params.push(filters.kind);
+    }
+    if (filters.source === "avant") {
+      where.push("source IS NULL");
+    } else if (NAME_SOURCES.includes(filters.source)) {
+      where.push("source = ?");
+      params.push(filters.source);
+    }
+    const server = String(filters.server ?? "").trim();
+    if (server) {
+      if (!SNOWFLAKE.test(server)) {
+        throw new CollectError("Serveur inconnu.");
+      }
+      where.push("scope = ?");
+      params.push(server);
+    }
+    const period = PERIODS[filters.period];
+    if (period) {
+      where.push(`last_seen ${period[1]} ?`);
+      params.push(now - period[0] * DAY_MS);
+    }
+    return { clause: where.length ? `WHERE ${where.join(" AND ")}` : "", params, active: where.length > 0 };
+  }
+
+  explore(filters = {}, { page = 1, sort = "recent", now = Date.now() } = {}) {
+    const { clause, params } = this.#filter(filters, now);
+    const counted = this.#db.prepare(`SELECT COUNT(*) AS total, COUNT(DISTINCT user_id) AS people FROM names ${clause}`).get(...params);
+    const total = Number(counted.total);
+    const pages = Math.max(1, Math.ceil(total / EXPLORE_PAGE));
+    const current = Math.min(pages, Math.max(1, Math.floor(Number(page) || 1)));
+    const order = Object.hasOwn(SORTS, sort) ? SORTS[sort] : SORTS.recent;
+    const rows = this.#db.prepare(`SELECT rowid AS id, ${ROW_FIELDS} FROM names ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...params, EXPLORE_PAGE, (current - 1) * EXPLORE_PAGE);
+    return {
+      total,
+      people: Number(counted.people),
+      page: current,
+      pages,
+      size: EXPLORE_PAGE,
+      rows: rows.map((row) => ({ id: Number(row.id), userId: row.user_id, kind: row.kind, scope: row.scope, scopeName: row.scope_name, value: row.value, firstSeen: row.first_seen, lastSeen: row.last_seen, source: row.source ?? null })),
+    };
+  }
+
+  servers() {
+    return this.#statements.servers.all().map((row) => ({ id: row.scope, name: row.name ?? row.scope, total: Number(row.total) }));
+  }
+
+  removeEntries(entries) {
+    const list = Array.isArray(entries) ? entries : [];
+    if (!list.length) {
+      throw new CollectError("Rien de sélectionné.");
+    }
+    if (list.length > SELECTION_MAX) {
+      throw new CollectError(`${SELECTION_MAX} noms au plus à la fois.`);
+    }
+    const removed = this.#moveToTrash(() => {
+      let count = 0;
+      for (const entry of list) {
+        const id = Number(entry?.id);
+        const userId = String(entry?.userId ?? "");
+        if (!Number.isSafeInteger(id) || id < 1 || !SNOWFLAKE.test(userId)) {
+          continue;
+        }
+        if (Number(this.#statements.trashEntry.run(id, userId).changes)) {
+          count += Number(this.#statements.dropEntry.run(id, userId).changes);
+        }
+      }
+      return count;
+    }, (count) => plural(count, "nom sélectionné"));
+    if (!removed) {
+      throw new CollectError("Ces noms ont déjà été supprimés.");
+    }
+    return removed;
+  }
+
+  countMatching(filters = {}, now = Date.now()) {
+    const { clause, params } = this.#filter(filters, now);
+    return Number(this.#db.prepare(`SELECT COUNT(*) AS total FROM names ${clause}`).get(...params).total);
+  }
+
+  removeMatching(filters = {}, { expected = null, all = false, now = Date.now() } = {}) {
+    const { clause, params, active } = this.#filter(filters, now);
+    if (!active && !all) {
+      throw new CollectError("Aucun filtre : pour vider toute la collecte, utilise « Tout effacer ».");
+    }
+    const removed = this.#moveToTrash(() => {
+      const total = Number(this.#db.prepare(`SELECT COUNT(*) AS total FROM names ${clause}`).get(...params).total);
+      if (!total) {
+        throw new CollectError("Plus rien ne correspond à ces filtres.");
+      }
+      const seen = expected === null || expected === undefined || expected === "" ? Number.NaN : Number(expected);
+      if (Number.isFinite(seen) && seen >= 0 && total > seen * 1.1 + 25) {
+        throw new CollectError(`Les résultats ont changé (${total} au lieu de ${seen}) : relance la recherche avant de supprimer.`);
+      }
+      this.#db.prepare(`INSERT INTO names_trash (${ROW_FIELDS}) SELECT ${ROW_FIELDS} FROM names ${clause}`).run(...params);
+      return Number(this.#db.prepare(`DELETE FROM names ${clause}`).run(...params).changes);
+    }, (count) => (all && !active ? "toute la collecte" : plural(count, "résultat")));
+    return removed;
+  }
+
+  get trash() {
+    return this.#trash ? { count: this.#trash.count, label: this.#trash.label, at: this.#trash.at } : null;
+  }
+
+  undo() {
+    const trash = this.#trash;
+    if (!trash) {
+      throw new CollectError("Rien à annuler.");
+    }
+    transaction(this.#db, () => {
+      this.#statements.restoreAll.run();
+      this.#statements.trashEmpty.run();
+      this.#statements.trashForget.run();
+    });
+    this.#trash = null;
+    if (trash.ignored) {
+      this.unignore(trash.ignored);
+    }
+    this.#seen.clear();
+    return trash.count;
+  }
+
+  ignored() {
+    return this.#statements.ignoredAll.all().map((row) => ({ userId: row.user_id, addedAt: row.added_at }));
+  }
+
+  isIgnored(userId) {
+    return this.#ignored.has(String(userId));
+  }
+
+  ignore(userId) {
+    const id = String(userId);
+    if (!SNOWFLAKE.test(id)) {
+      throw new CollectError("ID Discord invalide : 15 à 21 chiffres.");
+    }
+    this.#statements.ignore.run(id, Date.now());
+    this.#ignored.add(id);
+    this.#pending = this.#pending.filter((item) => item.userId !== id);
+    return this.#forget(id, id);
+  }
+
+  unignore(userId) {
+    const id = String(userId);
+    const changed = Number(this.#statements.unignore.run(id).changes);
+    this.#ignored.delete(id);
+    return changed > 0;
   }
 }

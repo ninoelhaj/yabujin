@@ -12,6 +12,7 @@ import { SCHEMA } from "./settings.js";
 import { SettingError } from "./settings-schema.js";
 import { ImageError, MAX_IMAGE_BYTES } from "../images.js";
 import { VAULT_IMAGE_BYTES, VaultError } from "../vault.js";
+import { ZIP_MAX_BYTES, ZipWriter } from "../zip.js";
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "web");
 const COOKIE = "yabujin_panel";
@@ -420,6 +421,46 @@ export function createDashboard({ port, keyFile, logoFile, state, actions, journ
     response.end(request.method === "HEAD" ? undefined : body);
   }
 
+  async function exportVault(request, response, ownerId, params) {
+    let plan;
+    try {
+      plan = vault.exportPlan(ownerId, params.get("category"));
+    } catch (error) {
+      if (error instanceof VaultError) return reply(response, 400, { ok: false, error: error.message });
+      onError(error);
+      return reply(response, 500, { ok: false, error: "Export impossible, détail dans la console." });
+    }
+    if (!plan.items.length) return reply(response, 404, { ok: false, error: "Rien à exporter." });
+    if (plan.bytes > ZIP_MAX_BYTES * 0.95) return reply(response, 413, { ok: false, error: "Coffre trop gros pour une seule archive : exporte une catégorie à la fois." });
+    response.writeHead(200, headers({ "content-type": "application/zip", "content-disposition": `attachment; filename="${plan.fileName}"`, "cache-control": "no-store" }));
+    if (request.method === "HEAD") return response.end();
+    const write = (chunk) => new Promise((resolve, reject) => {
+      if (response.destroyed || response.writableEnded) return reject(new Error("téléchargement interrompu"));
+      if (response.write(chunk)) return resolve();
+      const done = () => {
+        response.off("close", fail);
+        resolve();
+      };
+      const fail = () => {
+        response.off("drain", done);
+        reject(new Error("téléchargement interrompu"));
+      };
+      response.once("drain", done);
+      response.once("close", fail);
+    });
+    const writer = new ZipWriter(write);
+    try {
+      for await (const entry of plan.entries()) {
+        await writer.add(entry.name, entry.data, entry);
+      }
+      await writer.finish();
+      response.end();
+    } catch (error) {
+      if (!/interrompu/.test(String(error?.message))) onError(error);
+      response.destroy();
+    }
+  }
+
   async function receiveVaultImage(request, response, params) {
     if (!sameOrigin(request)) return refuseBody(request, response, 403, "Requête refusée.");
     if (!/^application\/octet-stream\b/i.test(String(request.headers["content-type"] ?? ""))) {
@@ -440,7 +481,7 @@ export function createDashboard({ port, keyFile, logoFile, state, actions, journ
       return refuseBody(request, response, error.status ?? 400, error.status === 413 ? "Image trop lourde : 10 Mo au plus." : "Envoi interrompu.");
     }
     try {
-      const result = await vault.upload(buffer, { category: params.get("category"), caption, name });
+      const result = await vault.upload(buffer, { category: params.get("category"), caption, name, lifetime: Number(params.get("lifetime")) || null });
       if (!result.added.length) return reply(response, 400, { ok: false, error: result.skipped.map((entry) => entry.reason).join(", ") || "Rien rangé." });
       reply(response, 200, { ok: true, added: result.added.map(({ file, mini, ...item }) => item), message: `${name} rangée dans « ${result.category} » (n°${result.added[0].number}).` });
     } catch (error) {
@@ -521,7 +562,7 @@ export function createDashboard({ port, keyFile, logoFile, state, actions, journ
         }
       }
     }
-    const collectRoute = /^\/api\/collect\/(search|person|recent|stats)$/.exec(route);
+    const collectRoute = /^\/api\/collect\/(explore|manage|person|recent|stats)$/.exec(route);
     if (collect && collectRoute) {
       if (!reading) return reply(response, 405, { ok: false, error: "Méthode refusée." });
       return readCollect(response, collectRoute[1], url.searchParams);
@@ -532,7 +573,9 @@ export function createDashboard({ port, keyFile, logoFile, state, actions, journ
       const picture = /^\/api\/vault\/file\/(\d{15,21})\/(\d{1,7})(\/mini)?$/.exec(route);
       if (picture && reading) return serveVaultFile(request, response, picture[1], picture[2], Boolean(picture[3]));
       if (route === "/api/vault/upload" && request.method === "POST") return receiveVaultImage(request, response, url.searchParams);
-      return reply(response, listing || picture || route === "/api/vault/upload" ? 405 : 404, { ok: false, error: listing || picture ? "Méthode refusée." : "Introuvable." });
+      const exporting = /^\/api\/vault\/export\/(\d{15,21})$/.exec(route);
+      if (exporting && reading) return exportVault(request, response, exporting[1], url.searchParams);
+      return reply(response, listing || picture || exporting || route === "/api/vault/upload" ? 405 : 404, { ok: false, error: listing || picture || exporting ? "Méthode refusée." : "Introuvable." });
     }
     if (accounts && route === "/api/accounts") {
       if (!reading) return reply(response, 405, { ok: false, error: "Méthode refusée." });

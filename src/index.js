@@ -168,7 +168,7 @@ const PROFILE_WAIT_MS = 5_000;
 const LOGIN_GAP_MS = 2_500;
 const guard = new SpamGuard(config.spam);
 const tiktok = new TikTokCatalog({ db, sources: config.tiktok.sources, maxSeconds: config.tiktok.maxSeconds, newsSeconds: config.tiktok.newsSeconds, perProfile: config.tiktok.perProfile });
-const vault = config.vault.enabled ? new Vault({ db, dir: config.vault.dir, maxItems: config.vault.maxItems, maxMegabytes: config.vault.maxMegabytes, bannedWords: config.vault.bannedWords }) : null;
+const vault = config.vault.enabled ? new Vault({ db, dir: config.vault.dir, maxItems: config.vault.maxItems, maxMegabytes: config.vault.maxMegabytes, bannedWords: config.vault.bannedWords, onError: (error) => rescue("coffre", error) }) : null;
 const shared = { config, resolver, tiktok, access, guard, names, usage, vault, screen, fleet, report: (kind, error) => rescue(kind, error) };
 const route = createRouter(shared, [...playbackCommands, ...nameCommands, ...adminCommands, ...vaultCommands]);
 
@@ -261,9 +261,12 @@ async function shutdown(code = 0) {
     stateReader?.stop();
     collection.stop();
     backups.stop();
+    vault?.stopSweeper();
     const unsaved = names.close();
     if (unsaved > 0) {
       screen.info(`prevnames : ${unsaved} relevés gardés dans data/prevnames-attente.json, repris au prochain lancement`);
+    } else if (unsaved < 0) {
+      screen.info(`prevnames : ${-unsaved} relevés perdus, data/prevnames-attente.json impossible à écrire`);
     }
     journal.detach();
     db.close();
@@ -347,6 +350,7 @@ try {
 const collected = names.health();
 screen.step("prevnames", collected.pending ? "warn" : "ok", `${recorded} profils relevés · ${names.peopleCount} suivis${collected.pending ? ` · ${collected.pending} en attente d'écriture` : ""} · scan toutes les 2 h et à chaque reconnexion`);
 backups.start();
+vault?.startSweeper();
 if (config.presence.enabled) {
   screen.step("présence", "ok", config.presence.appId ? "écoute en cours avec pochette et bouton" : "écoute en cours (PRESENCE_APP_ID pour les pochettes)");
 }
@@ -400,7 +404,7 @@ if (config.dashboard.enabled) {
     disconnect: disconnectAccount,
   });
   for (const [worker, token] of workerTokens) accounts.register(worker, token);
-  const vaultApi = vault ? createVaultApi({ vault, fleet, names, holder: () => config.ownerIds[0] ?? fleet.primary?.client?.user?.id ?? null }) : null;
+  const vaultApi = vault ? createVaultApi({ vault, fleet, names, holder: () => config.ownerIds[0] ?? fleet.primary?.client?.user?.id ?? null, unlimited: (id) => access.role(id) === "owner" }) : null;
   const panel = createDashboard({
     library,
     port: config.dashboard.port,

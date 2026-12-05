@@ -100,8 +100,15 @@ export function createCollection({ names, onError = () => {}, everyMs = SCAN_EVE
   }
 
   function attach(client, label = `compte ${accounts.size + 1}`) {
-    const account = { label, received: 0, written: 0, lastEventAt: null, wasReady: false, settle: null };
+    if (accounts.has(client)) {
+      return accounts.get(client);
+    }
+    const account = { label, received: 0, written: 0, lastEventAt: null, wasReady: false, settle: null, listeners: [] };
     accounts.set(client, account);
+    const on = (event, handler) => {
+      client.on(event, handler);
+      account.listeners.push([event, handler]);
+    };
     const record = (user, member, source) => {
       if (!user) return;
       account.received += 1;
@@ -116,37 +123,39 @@ export function createCollection({ names, onError = () => {}, everyMs = SCAN_EVE
       account.settle.unref?.();
     };
 
-    client.on("ready", () => {
+    on("ready", () => {
       account.wasReady = true;
     });
-    client.on("shardReady", () => {
+    on("shardReady", () => {
       if (account.wasReady) scanSoon(`reconnexion · ${label}`);
     });
-    client.on("shardResume", () => scanSoon(`reprise · ${label}`));
-    client.on("guildCreate", guarded((guild) => void enqueue(`nouveau serveur · ${label}`, () => guildProfiles(guild))));
-    client.on("guildMembersChunk", guarded((members) => {
+    on("shardResume", () => scanSoon(`reprise · ${label}`));
+    on("guildCreate", guarded((guild) => void enqueue(`nouveau serveur · ${label}`, () => guildProfiles(guild))));
+    on("guildMembersChunk", guarded((members) => {
       const pairs = [...(members?.values?.() ?? [])].filter((member) => member?.user).map((member) => [member.user, member]);
+      if (!pairs.length) return;
       account.received += pairs.length;
+      account.lastEventAt = Date.now();
       account.written += names.recordMany(pairs, { source: "member" });
     }));
-    client.on("messageCreate", guarded((message) => {
+    on("messageCreate", guarded((message) => {
       if (!message?.webhookId) record(message?.author, message?.member, "message");
     }));
-    client.on("messageUpdate", guarded((_before, after) => {
+    on("messageUpdate", guarded((_before, after) => {
       if (!after?.webhookId) record(after?.author, after?.member, "message");
     }));
-    client.on("userUpdate", guarded((before, after) => {
+    on("userUpdate", guarded((before, after) => {
       if (before && !before.partial) record(before, null, "user");
       record(after, null, "user");
     }));
-    client.on("guildMemberUpdate", guarded((before, after) => {
+    on("guildMemberUpdate", guarded((before, after) => {
       if (before?.user && !before.partial) record(before.user, before, "member");
       record(after?.user, after, "member");
     }));
-    client.on("guildMemberAdd", guarded((member) => record(member?.user, member, "join")));
-    client.on("voiceStateUpdate", guarded((_before, after) => record(after?.member?.user, after?.member, "voice")));
-    client.on("messageReactionAdd", guarded((reaction, user) => record(user, memberOf(reaction?.message?.guild, user?.id), "reaction")));
-    client.on("typingStart", guarded((typing) => record(typing?.user, typing?.member, "typing")));
+    on("guildMemberAdd", guarded((member) => record(member?.user, member, "join")));
+    on("voiceStateUpdate", guarded((_before, after) => record(after?.member?.user, after?.member, "voice")));
+    on("messageReactionAdd", guarded((reaction, user) => record(user, memberOf(reaction?.message?.guild, user?.id), "reaction")));
+    on("typingStart", guarded((typing) => record(typing?.user, typing?.member, "typing")));
 
     if (!timer) {
       timer = setInterval(() => void scanAll("régulier"), everyMs);
@@ -184,7 +193,12 @@ export function createCollection({ names, onError = () => {}, everyMs = SCAN_EVE
 
   function detach(client) {
     const account = accounts.get(client);
-    if (account) clearTimeout(account.settle);
+    if (account) {
+      clearTimeout(account.settle);
+      for (const [event, handler] of account.listeners) {
+        client.removeListener?.(event, handler);
+      }
+    }
     accounts.delete(client);
   }
 

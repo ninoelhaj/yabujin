@@ -304,8 +304,15 @@ export class Messenger {
     return this.#deliver(channel, payload, files, ttlSeconds, false, recipient);
   }
 
+  sendKept(channel, payload, files = [], recipient = null) {
+    return this.#deliver(channel, payload, files, 0, false, recipient);
+  }
+
   expire(message, seconds) {
     const entry = { message, timer: null };
+    if (!(seconds > 0)) {
+      return entry;
+    }
     entry.timer = setTimeout(() => {
       this.#pending.delete(entry);
       message.delete().catch(() => {});

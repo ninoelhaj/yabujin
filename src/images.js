@@ -94,7 +94,17 @@ export class ImageStore {
   async #olds(slot) {
     const names = await readdir(this.#oldDir).catch(() => []);
     const pattern = new RegExp(`^${slot.id}-\\d{8}-\\d{6}(?:-\\d+)?${extensionOf(slot).replace(".", "\\.")}$`);
-    return names.filter((name) => pattern.test(name)).sort().reverse();
+    const order = (name) => {
+      const [, stamp, index] = /-(\d{8}-\d{6})(?:-(\d+))?\.\w+$/.exec(name);
+      return { stamp, index: Number(index ?? 1) };
+    };
+    return names
+      .filter((name) => pattern.test(name))
+      .sort((left, right) => {
+        const a = order(left);
+        const b = order(right);
+        return a.stamp === b.stamp ? b.index - a.index : a.stamp < b.stamp ? 1 : -1;
+      });
   }
 
   async #keepOld(slot) {

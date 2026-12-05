@@ -95,21 +95,35 @@ describe("API du panneau : collecte, comptes et images", () => {
     assert.equal(response.status, 401);
   });
 
-  it("cherche un nom et renvoie la personne avec ses correspondances", async () => {
-    const response = await get(`/api/collect/search?q=${encodeURIComponent("kuro")}`);
+  it("fouille tous les noms : texte sans accent, serveur, ID, type, source et période", async () => {
+    const response = await get(`/api/collect/explore?q=${encodeURIComponent("KÛRO")}`);
     assert.equal(response.status, 200);
-    assert.equal(response.json.total, 1);
-    const [person] = response.json.people;
-    assert.equal(person.id, MEMBER);
-    assert.equal(person.name, "Kuro");
-    assert.ok(person.matches.some((match) => match.kind === "nickname" && match.scopeName === "Dojo" && match.source === "voice"));
-  });
-
-  it("trouve aussi par ID et refuse une recherche trop courte", async () => {
-    assert.equal((await get(`/api/collect/search?q=${OWNER}`)).json.people[0].handle, "patron");
-    const short = await get("/api/collect/search?q=k");
+    assert.equal(response.json.total, 3);
+    assert.equal(response.json.people, 1);
+    const nickname = response.json.rows.find((row) => row.kind === "nickname");
+    assert.equal(nickname.person.name, "Kuro");
+    assert.equal(nickname.scopeName, "Dojo");
+    assert.equal(nickname.server, "900000000000000009");
+    assert.equal(nickname.source, "voice");
+    assert.ok(Number.isInteger(nickname.id));
+    assert.equal((await get(`/api/collect/explore?q=dojo`)).json.total, 1);
+    assert.equal((await get(`/api/collect/explore?q=${OWNER}`)).json.rows[0].value, "patron");
+    assert.equal((await get("/api/collect/explore?kind=display")).json.total, 1);
+    assert.equal((await get("/api/collect/explore?source=message")).json.total, 1);
+    assert.equal((await get("/api/collect/explore?server=900000000000000009")).json.total, 1);
+    assert.equal((await get("/api/collect/explore?period=90j%2B")).json.total, 0);
+    assert.equal((await get("/api/collect/explore")).json.total, 4);
+    const short = await get("/api/collect/explore?q=k");
     assert.equal(short.status, 400);
     assert.match(short.json.error, /2 lettres/);
+    assert.equal((await get("/api/collect/explore?server=abc")).status, 400);
+  });
+
+  it("donne les serveurs pour le filtre et rien d'ignoré au départ", async () => {
+    const response = await get("/api/collect/manage");
+    assert.deepEqual(response.json.servers, [{ id: "900000000000000009", name: "Dojo", total: 1 }]);
+    assert.deepEqual(response.json.ignored, []);
+    assert.equal(response.json.trash, null);
   });
 
   it("donne l'historique complet d'une personne", async () => {
@@ -153,7 +167,58 @@ describe("API du panneau : collecte, comptes et images", () => {
     assert.equal((await action("collect.forget", { id: OWNER })).status, 400);
     assert.equal((await action("collect.forget", { id: "nope" })).status, 400);
   });
-it("liste les comptes sans jamais renvoyer un token", async () => {
+
+  it("supprime une sélection puis l'annule", async () => {
+    const before = (await get(`/api/collect/explore?q=${MEMBER}`)).json.rows;
+    const picked = before.filter((row) => row.kind !== "username").map((row) => ({ id: row.id, userId: row.userId }));
+    const removed = await action("collect.removeEntries", { entries: picked });
+    assert.equal(removed.json.message, "2 noms supprimés.");
+    assert.equal((await get(`/api/collect/explore?q=${MEMBER}`)).json.total, 1);
+    assert.equal((await action("collect.removeEntries", { entries: picked })).status, 400);
+    assert.equal((await action("collect.removeEntries", { entries: [{ id: picked[0].id, userId: STRANGER }] })).status, 400);
+    assert.equal((await get("/api/collect/manage")).json.trash.count, 2);
+    const undone = await action("collect.undo");
+    assert.equal(undone.json.message, "2 noms remis.");
+    const after = (await get(`/api/collect/explore?q=${MEMBER}`)).json.rows;
+    assert.deepEqual(after.map((row) => [row.kind, row.value, row.source, row.firstSeen]).sort(), before.map((row) => [row.kind, row.value, row.source, row.firstSeen]).sort());
+    assert.equal((await action("collect.undo")).status, 400);
+  });
+
+  it("supprime tous les résultats d'un filtre, jamais tout sans le demander", async () => {
+    const refused = await action("collect.removeMatching", { filters: {} });
+    assert.equal(refused.status, 400);
+    assert.match(refused.json.error, /Tout effacer/);
+    for (let index = 0; index < 30; index += 1) names.record({ id: STRANGER, username: "essai" + index }, null, "typing");
+    const stale = await action("collect.removeMatching", { filters: { source: "typing" }, expected: 0 });
+    assert.equal(stale.status, 400);
+    assert.match(stale.json.error, /résultats ont changé \(30 au lieu de 0\)/);
+    assert.equal((await action("collect.removeMatching", { filters: { source: "typing" }, expected: 30 })).json.message, "30 noms supprimés.");
+    const done = await action("collect.removeMatching", { filters: { kind: "nickname" }, expected: 1 });
+    assert.equal(done.json.message, "1 nom supprimé.");
+    assert.equal((await get("/api/collect/explore?kind=nickname")).json.total, 0);
+    assert.equal((await action("collect.undo")).status, 200);
+    const everything = await action("collect.removeMatching", { filters: {}, all: true, expected: 3 });
+    assert.equal(everything.json.message, "3 noms supprimés.");
+    assert.equal((await get("/api/collect/explore")).json.total, 0);
+    assert.equal((await action("collect.undo")).json.message, "3 noms remis.");
+  });
+
+  it("ne relève plus une personne ignorée, jusqu'à ce qu'on la relâche", async () => {
+    const ignored = await action("collect.ignore", { id: MEMBER });
+    assert.equal(ignored.json.message, "Plus jamais relevé · 3 noms oubliés.");
+    names.record({ id: MEMBER, username: "kurosaki2" }, null, "message");
+    assert.equal((await get(`/api/collect/explore?q=${MEMBER}`)).json.total, 0);
+    const manage = await get("/api/collect/manage");
+    assert.deepEqual(manage.json.ignored.map((person) => person.id), [MEMBER]);
+    const person = await get(`/api/collect/person?id=${MEMBER}`);
+    assert.equal(person.json.ignored, true);
+    assert.equal((await action("collect.unignore", { id: MEMBER })).json.message, "Ses noms seront de nouveau relevés.");
+    assert.equal((await action("collect.unignore", { id: MEMBER })).status, 400);
+    names.record({ id: MEMBER, username: "kurosaki3" }, null, "message");
+    assert.equal((await get(`/api/collect/explore?q=${MEMBER}`)).json.total, 1);
+  });
+
+  it("liste les comptes sans jamais renvoyer un token", async () => {
     const response = await get("/api/accounts");
     assert.equal(response.status, 200);
     assert.equal(response.json.accounts[0].tail, `…${secret.slice(-4)}`);

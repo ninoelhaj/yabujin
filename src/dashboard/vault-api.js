@@ -16,7 +16,7 @@ function webAvatar(user) {
   }
 }
 
-export function createVaultApi({ vault, fleet, names = null, holder }) {
+export function createVaultApi({ vault, fleet, names = null, holder, unlimited = () => false }) {
   function person(id) {
     for (const worker of fleet?.workers ?? []) {
       const user = worker.client?.user?.id === id ? worker.client.user : worker.client?.users?.cache?.get?.(id);
@@ -50,6 +50,23 @@ export function createVaultApi({ vault, fleet, names = null, holder }) {
     },
     items(params) {
       const ownerId = ownerOf(params);
+      const usage = { ...vault.usage(ownerId), unlimited: unlimited(ownerId) };
+      if (params.get("trash") === "1") {
+        const page = Math.max(1, Math.min(10_000, Math.floor(Number(params.get("page")) || 1)));
+        const found = vault.trash(ownerId, { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+        return {
+          owner: person(ownerId),
+          mine: ownerId === holder(),
+          trash: true,
+          page,
+          pages: Math.max(1, Math.ceil(found.total / PAGE_SIZE)),
+          total: found.total,
+          items: found.items.map(({ file, mini, ...item }) => item),
+          categories: vault.categories(ownerId),
+          usage,
+          defaultBytes: vault.limits.maxBytes,
+        };
+      }
       const kind = KINDS.has(params.get("kind")) ? params.get("kind") : null;
       const span = SPANS.has(params.get("span")) ? params.get("span") : null;
       const category = String(params.get("category") ?? "").trim() || null;
@@ -64,19 +81,30 @@ export function createVaultApi({ vault, fleet, names = null, holder }) {
         total: found.total,
         items: found.items.map(({ file, mini, ...item }) => item),
         categories: vault.categories(ownerId),
-        usage: vault.usage(ownerId),
+        usage,
+        defaultBytes: vault.limits.maxBytes,
+      };
+    },
+    exportPlan(ownerId, category) {
+      if (!SNOWFLAKE.test(ownerId)) throw new VaultError("Coffre inconnu.");
+      const items = vault.exportItems(ownerId, { category: String(category ?? "").trim() || null });
+      return {
+        items,
+        bytes: items.reduce((total, item) => total + item.bytes, 0),
+        entries: () => vault.exportEntries(ownerId, items),
+        fileName: `coffre-${new Date().toISOString().slice(0, 10)}.zip`,
       };
     },
     async file(ownerId, number, mini) {
       if (!SNOWFLAKE.test(ownerId)) return null;
-      const item = vault.get(ownerId, number);
+      const item = vault.peek(ownerId, number);
       const file = item ? vault.filePath(ownerId, item, mini) : null;
       return file ? readFile(file).catch(() => null) : null;
     },
-    upload(buffer, { category, caption = "", name = "image" }) {
+    upload(buffer, { category, caption = "", name = "image", lifetime = null }) {
       const ownerId = holder();
       if (!ownerId) throw new VaultError("Aucun owner pour ce coffre : renseigne OWNER_IDS.");
-      return vault.add(ownerId, { category, text: caption, images: [{ name, data: buffer }] }, { isOwner: true });
+      return vault.add(ownerId, { category, text: caption, images: [{ name, data: buffer }], lifetime }, { isOwner: true });
     },
   };
 }

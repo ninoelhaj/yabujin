@@ -79,6 +79,18 @@ describe("images du bot", () => {
     assert.ok(listed.olds >= 1);
   });
 
+  it("revient à la bonne version même après plusieurs envois dans la même seconde", async (t) => {
+    const { root, store } = storeIn(t);
+    const file = path.join(root, "assets", "pp", "banniere.png");
+    for (const width of [300, 400, 500, 600]) {
+      await store.save("banniere", await picture(width, 200));
+    }
+    await store.restore("banniere");
+    assert.equal((await sharp(readFileSync(file)).metadata()).width, 500);
+    await store.restore("banniere");
+    assert.equal((await sharp(readFileSync(file)).metadata()).width, 600);
+  });
+
   it("ne garde que 5 anciennes versions par image", async (t) => {
     const { root, store } = storeIn(t);
     for (let index = 0; index < 8; index += 1) {

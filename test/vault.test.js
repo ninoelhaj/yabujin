@@ -11,9 +11,13 @@ import { Journal } from "../src/dashboard/journal.js";
 import { createDashboard } from "../src/dashboard/server.js";
 import { createVaultApi } from "../src/dashboard/vault-api.js";
 import { openDatabase } from "../src/db.js";
-import { LOCK, Vault, VaultError } from "../src/vault.js";
+import { view } from "../src/ui/views.js";
+import { inflateRawSync } from "node:zlib";
+import { LOCK, TRASH_DAYS, Vault, VaultError, VaultFullError, lifetimeLabel, parseLifetime, parseSize, sizeLabel } from "../src/vault.js";
+import { memoryZip } from "../src/zip.js";
 import { MEMBER, OWNER, PROJECT_ROOT, STRANGER, temporaryDatabase, temporaryFolder } from "./helpers.js";
 
+const CONTACT = "336328104693989376";
 const owner = { isOwner: true };
 const member = {};
 
@@ -25,6 +29,27 @@ function openVault(t, options = {}) {
   const { db } = temporaryDatabase(t);
   const dir = path.join(temporaryFolder(t), "coffre");
   return { vault: new Vault({ db, dir, ...options }), dir };
+}
+
+function readZip(buffer) {
+  const end = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  assert.ok(end >= 0, "fin d'archive absente");
+  const count = buffer.readUInt16LE(end + 10);
+  let cursor = buffer.readUInt32LE(end + 16);
+  const files = new Map();
+  for (let index = 0; index < count; index += 1) {
+    assert.equal(buffer.readUInt32LE(cursor), 0x02014b50);
+    const method = buffer.readUInt16LE(cursor + 10);
+    const compressed = buffer.readUInt32LE(cursor + 20);
+    const nameLength = buffer.readUInt16LE(cursor + 28);
+    const local = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.subarray(cursor + 46, cursor + 46 + nameLength).toString("utf8");
+    const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
+    const body = buffer.subarray(start, start + compressed);
+    files.set(name, method === 8 ? inflateRawSync(body) : Buffer.from(body));
+    cursor += 46 + nameLength;
+  }
+  return files;
 }
 
 async function refusal(task, pattern) {
@@ -111,7 +136,7 @@ describe("coffre-fort", () => {
         const noisy = await sharp(big).modulate({ hue: index * 40 }).png().toBuffer();
         await small.add(MEMBER, { category: "Lourd", images: [{ name: `n${index}.png`, data: noisy }] }, member);
       }
-    }, /Coffre plein : 1 Mo/);
+    }, /utilisés sur 1 Mo, et cet envoi pèse/);
   });
 
   it("respecte les verrous : lecture seule pour tous, ou pour tous sauf les owners", async (t) => {
@@ -132,20 +157,99 @@ describe("coffre-fort", () => {
     assert.throws(() => vault.lock(MEMBER, "Absente", member), /introuvable/);
   });
 
-  it("supprime fichiers compris, sans jamais réutiliser un numéro", async (t) => {
+  it("met à la corbeille, restaure, vide la corbeille et ne réutilise jamais un numéro", async (t) => {
     const { vault, dir } = openVault(t);
     await vault.add(MEMBER, { category: "Photos", images: [{ name: "a.png", data: await picture("#123456") }] }, member);
     await vault.add(MEMBER, { category: "Photos", text: "après" }, member);
     const removed = await vault.remove(MEMBER, 1, member);
     assert.equal(removed.number, 1);
-    assert.deepEqual(readdirSync(path.join(dir, MEMBER)), []);
+    assert.equal(vault.get(MEMBER, 1), null);
+    assert.equal(vault.list(MEMBER).total, 1);
+    assert.equal(readdirSync(path.join(dir, MEMBER)).length, 2);
+    const trash = vault.trash(MEMBER);
+    assert.equal(trash.total, 1);
+    assert.ok(trash.items[0].purgeAt - trash.items[0].deletedAt === TRASH_DAYS * 86_400_000);
+    assert.equal(vault.usage(MEMBER).trashItems, 1);
     await refusal(() => vault.remove(MEMBER, 1, member), /Rien au n°1/);
+    assert.equal((await vault.restore(MEMBER, 1, member)).number, 1);
+    assert.equal(vault.trash(MEMBER).total, 0);
+    await refusal(() => vault.restore(MEMBER, 1, member), /Rien au n°1 dans la corbeille/);
+    await vault.remove(MEMBER, 1, member);
     await vault.remove(MEMBER, 2, member);
     assert.equal((await vault.add(MEMBER, { category: "Photos", text: "nouveau" }, member)).added[0].number, 3);
-    assert.throws(() => vault.dropEmptyCategory(MEMBER, "Photos"), /n'est pas vide/);
     await vault.remove(MEMBER, 3, member);
+    assert.throws(() => vault.dropEmptyCategory(MEMBER, "Photos"), /encore 3 objets dans la corbeille/);
+    const emptied = await vault.emptyTrash(MEMBER);
+    assert.equal(emptied.count, 3);
+    assert.ok(emptied.bytes > trash.bytes);
+    assert.deepEqual(readdirSync(path.join(dir, MEMBER)), []);
     assert.equal(vault.dropEmptyCategory(MEMBER, "photos"), "Photos");
     assert.deepEqual(vault.categories(MEMBER), []);
+  });
+
+  it("garde le fichier d'une image remise dans le coffre quand sa copie de corbeille est effacée", async (t) => {
+    const { vault, dir } = openVault(t);
+    const red = await picture("#aa0000");
+    await vault.add(MEMBER, { category: "Photos", images: [{ name: "a.png", data: red }] }, member);
+    await vault.remove(MEMBER, 1, member);
+    await vault.add(MEMBER, { category: "Photos", images: [{ name: "a.png", data: red }] }, member);
+    await refusal(() => vault.restore(MEMBER, 1, member), /déjà dans ton coffre au n°2/);
+    await vault.emptyTrash(MEMBER);
+    assert.equal(readdirSync(path.join(dir, MEMBER)).length, 2);
+    assert.ok(readFileSync(vault.filePath(MEMBER, vault.get(MEMBER, 2))).length > 0);
+  });
+
+  it("efface tout seul la corbeille après 30 jours et les objets éphémères à l'heure dite", async (t) => {
+    const { db } = temporaryDatabase(t);
+    const dir = path.join(temporaryFolder(t), "coffre");
+    const vault = new Vault({ db, dir });
+    await vault.add(MEMBER, { category: "Codes", text: "wifi : 1234", lifetime: 2 * 3_600_000 }, member);
+    await vault.add(MEMBER, { category: "Codes", images: [{ name: "a.png", data: await picture("#00aa00") }], lifetime: 30 * 60_000 }, member);
+    await vault.add(MEMBER, { category: "Codes", text: "pour toujours" }, member);
+    await vault.add(MEMBER, { category: "Vieux", text: "jeté il y a longtemps" }, member);
+    await vault.remove(MEMBER, 4, member);
+    const first = vault.get(MEMBER, 1);
+    assert.ok(first.expiresAt > Date.now() + 3_500_000 && first.expiresAt <= Date.now() + 7_200_000);
+    assert.equal(vault.list(MEMBER).total, 3);
+    db.prepare("UPDATE vault_items SET expires_at = ? WHERE owner_id = ? AND number = 2").run(Date.now() - 1, MEMBER);
+    assert.equal(vault.get(MEMBER, 2), null);
+    assert.equal(vault.list(MEMBER).total, 2);
+    assert.equal(vault.usage(MEMBER).items, 2);
+    db.prepare("UPDATE vault_items SET deleted_at = ? WHERE owner_id = ? AND number = 4").run(Date.now() - 31 * 86_400_000, MEMBER);
+    assert.equal(await vault.sweep(), 2);
+    assert.deepEqual(readdirSync(path.join(dir, MEMBER)), []);
+    assert.equal(vault.trash(MEMBER).total, 0);
+    assert.deepEqual(vault.list(MEMBER).items.map((item) => item.number), [3, 1]);
+    assert.equal(await vault.sweep(), 0);
+    await refusal(() => vault.add(MEMBER, { category: "Codes", text: "x", lifetime: 60_000 }, member), /entre 5 min et 365 jours/);
+    assert.equal(parseLifetime("24h"), 86_400_000);
+    assert.equal(parseLifetime("30min"), 1_800_000);
+    assert.equal(parseLifetime("7j"), 7 * 86_400_000);
+    assert.equal(parseLifetime("idées"), null);
+    assert.throws(() => parseLifetime("400j"), /entre 5 min et 365 jours/);
+    assert.equal(lifetimeLabel(86_400_000), "1 jour");
+  });
+
+  it("libère la corbeille la plus ancienne quand la place manque", async (t) => {
+    const { vault } = openVault(t);
+    vault.setQuota(MEMBER, 10);
+    const noisy = await sharp({ create: { width: 1400, height: 1400, channels: 3, noise: { type: "gaussian", mean: 128, sigma: 90 } } }).png().toBuffer();
+    let number = 0;
+    for (let index = 0; index < 24; index += 1) {
+      const result = await vault.add(MEMBER, { category: "Lourd", images: [{ name: `n${index}.png`, data: await sharp(noisy).modulate({ hue: index * 23 }).png().toBuffer() }] }, member).catch(() => null);
+      if (!result) break;
+      number = result.added[0].number;
+    }
+    assert.ok(number >= 2);
+    for (let index = 1; index <= number; index += 1) await vault.remove(MEMBER, index, member);
+    assert.equal(vault.trash(MEMBER).total, number);
+    assert.equal(vault.usage(MEMBER).bytes, 0);
+    const fresh = await vault.add(MEMBER, { category: "Lourd", images: [{ name: "neuf.png", data: await sharp(noisy).modulate({ hue: 300 }).png().toBuffer() }] }, member);
+    assert.equal(fresh.added.length, 1);
+    const left = vault.trash(MEMBER);
+    assert.ok(left.total < number);
+    assert.ok(left.items.every((item) => item.number > number - left.total));
+    assert.ok(vault.usage(MEMBER).bytes + left.bytes <= 10 * 1024 * 1024);
   });
 
   it("filtre, cherche et pagine chaque coffre séparément", async (t) => {
@@ -179,8 +283,9 @@ describe("coffre-fort", () => {
   });
 });
 
-function fakeCommand({ vault, author = MEMBER, isOwner = false, channelType = "GUILD_TEXT", args = "", attachments = [] }) {
+function fakeCommand({ vault, author = MEMBER, isOwner = false, channelType = "GUILD_TEXT", args = "", attachments = [], roles = {} }) {
   const sent = [];
+  const kept = [];
   const notices = [];
   const direct = { type: "DM", id: "dm" };
   const channel = { type: channelType, id: "salon" };
@@ -193,9 +298,19 @@ function fakeCommand({ vault, author = MEMBER, isOwner = false, channelType = "G
       sent.push({ target, payload, files });
       return {};
     },
+    sendKept: async (target, payload, files = []) => {
+      kept.push({ target, payload, files });
+      return {};
+    },
   };
   const ctx = {
-    app: { vault, config: { commandPrefix: "yabujin " }, messenger, client: { user: { id: "999999999999999999" } } },
+    app: {
+      vault,
+      config: { commandPrefix: "yabujin ", vault: { contactId: CONTACT, contactName: "Pawel" } },
+      access: { role: (id) => roles[id] ?? (id === OWNER ? "owner" : "member") },
+      messenger,
+      client: { user: { id: "999999999999999999" }, users: { fetch: async (id) => ({ id, createDM: async () => ({ type: "DM", id: `dm-${id}`, send: async () => ({}) }) }) } },
+    },
     message: { channel, author: { id: author, createDM: async () => direct }, attachments: new Map(attachments.map((entry, index) => [String(index), entry])) },
     args,
     argv: args ? args.split(/\s+/) : [],
@@ -204,7 +319,7 @@ function fakeCommand({ vault, author = MEMBER, isOwner = false, channelType = "G
     reply: async (payload) => notices.push(payload),
     fail: async (text) => notices.push({ fail: text }),
   };
-  return { ctx, sent, notices, direct, channel };
+  return { ctx, sent, kept, notices, direct, channel };
 }
 
 describe("commande coffre", () => {
@@ -254,6 +369,39 @@ describe("commande coffre", () => {
     assert.match(look.sent[0].payload.text, new RegExp(`Coffre de <@${OWNER}>`));
   });
 
+  it("prévient dans le salon, sans rien du coffre, quand les MP du membre sont fermés", async (t) => {
+    const { vault } = openVault(t);
+    await vault.add(MEMBER, { category: "Secret", text: "code 1234" }, member);
+    const { ctx, sent, notices, direct } = fakeCommand({ vault, args: "liste" });
+    ctx.app.messenger.send = async (target, payload) => {
+      sent.push({ target, payload, files: [] });
+      return target === direct ? null : {};
+    };
+    await command.run(ctx);
+    assert.equal(sent[0].target, direct);
+    assert.equal(notices.length, 1);
+    assert.doesNotMatch(JSON.stringify(notices[0]), /envoyée en MP/);
+    assert.match(JSON.stringify(notices[0]), /MP/);
+    assert.doesNotMatch(JSON.stringify(notices[0]), /1234|Secret/);
+  });
+
+  it("prévient quand l'export ne peut pas partir en MP, sans bloquer l'essai suivant", async (t) => {
+    const { vault } = openVault(t);
+    const LONER = "400000000000000004";
+    await vault.add(LONER, { category: "Idées", text: "une idée" }, member);
+    const closed = fakeCommand({ vault, author: LONER, args: "export" });
+    closed.ctx.app.messenger.send = async () => null;
+    closed.ctx.app.messenger.sendKept = async () => null;
+    await command.run(closed.ctx);
+    assert.equal(closed.notices.length, 1);
+    assert.match(JSON.stringify(closed.notices[0]), /MP/);
+    const retry = fakeCommand({ vault, author: LONER, args: "export" });
+    await command.run(retry.ctx);
+    assert.doesNotMatch(JSON.stringify(retry.sent), /toutes les 10 minutes/);
+    assert.equal(retry.kept.filter((entry) => entry.files.length).length, 1);
+    assert.match(JSON.stringify(retry.notices[0] ?? {}), /MP/);
+  });
+
   it("refuse les pièces jointes qui ne viennent pas de Discord sans rien télécharger", async (t) => {
     const { vault } = openVault(t);
     const { ctx, sent } = fakeCommand({ vault, args: "ajoute Photos", attachments: [{ name: "x.png", url: "http://127.0.0.1/x.png", size: 10, contentType: "image/png" }] });
@@ -271,6 +419,251 @@ describe("commande coffre", () => {
     await command.run(dm.ctx);
     assert.equal(dm.sent[0].target, dm.channel);
     assert.equal(dm.notices.length, 0);
+  });
+
+  it("range sans le mot ajoute, ouvre une catégorie ou un objet par son numéro", async (t) => {
+    const { vault } = openVault(t);
+    const quick = fakeCommand({ vault, args: "idées acheter du lait\net du pain" });
+    await command.run(quick.ctx);
+    assert.match(quick.sent[0].payload.text, /Rangé dans « idées » : texte n°1 · 1 Ko sur 1 Go \(0 %\)/);
+    assert.equal(vault.get(MEMBER, 1).text, "acheter du lait\net du pain");
+    const open = fakeCommand({ vault, args: "IDÉES" });
+    await command.run(open.ctx);
+    assert.equal(open.sent[0].payload.card.command, "coffre liste");
+    const item = fakeCommand({ vault, args: "1" });
+    await command.run(item.ctx);
+    assert.match(item.sent[0].payload.text, /n°1 · idées/);
+    const empty = fakeCommand({ vault, args: "inconnue" });
+    await command.run(empty.ctx);
+    assert.match(empty.sent[0].payload.text, /Rien dans « inconnue »/);
+    const typo = fakeCommand({ vault, args: "chrche lait" });
+    await command.run(typo.ctx);
+    assert.match(typo.sent[0].payload.text, /Tu voulais dire yabujin coffre cherche/);
+    assert.equal(vault.usage(MEMBER).items, 1);
+  });
+
+  it("range le texte du message auquel on répond", async (t) => {
+    const { vault } = openVault(t);
+    const { ctx, sent } = fakeCommand({ vault, args: "citations" });
+    ctx.message.reference = { messageId: "123" };
+    ctx.message.fetchReference = async () => ({ content: "une phrase à garder", attachments: new Map(), embeds: [] });
+    await command.run(ctx);
+    assert.match(sent[0].payload.text, /Rangé dans « citations »/);
+    assert.equal(vault.get(MEMBER, 1).text, "une phrase à garder");
+  });
+
+  it("répond en MP même quand l'erreur arrive en cours de route", async (t) => {
+    const { vault } = openVault(t);
+    const { ctx, sent, notices, direct } = fakeCommand({ vault, args: "liste <script>" });
+    await command.run(ctx);
+    assert.equal(sent[0].target, direct);
+    assert.match(sent[0].payload.text, /lettres, chiffres/);
+    assert.equal(notices.some((entry) => entry.fail), false);
+  });
+
+it("range pour une durée, met à la corbeille et restaure depuis Discord", async (t) => {
+    const { vault } = openVault(t);
+    const timed = fakeCommand({ vault, args: "24h codes wifi : 1234" });
+    await command.run(timed.ctx);
+    assert.match(timed.sent[0].payload.text, /Rangé dans « codes » : texte n°1 · s'efface <t:\d+:R>/);
+    assert.ok(vault.get(MEMBER, 1).expiresAt > Date.now());
+    assert.equal(vault.get(MEMBER, 1).text, "wifi : 1234");
+    const wrong = fakeCommand({ vault, args: "999j codes trop long" });
+    await command.run(wrong.ctx);
+    assert.match(wrong.sent[0].payload.text, /entre 5 min et 365 jours/);
+    const remove = fakeCommand({ vault, args: "supprime 1" });
+    await command.run(remove.ctx);
+    assert.match(remove.sent[0].payload.text, /n°1 mis à la corbeille pour 30 jours · yabujin coffre restaure 1/);
+    const trash = fakeCommand({ vault, args: "corbeille" });
+    await command.run(trash.ctx);
+    assert.equal(trash.sent[0].payload.card.command, "coffre corbeille");
+    assert.equal(trash.sent[0].payload.card.sections[0].rows[0].badge, "1");
+    const restore = fakeCommand({ vault, args: "restaure 1" });
+    await command.run(restore.ctx);
+    assert.match(restore.sent[0].payload.text, /n°1 remis dans « codes »/);
+    await vault.remove(MEMBER, 1, member);
+    const ask = fakeCommand({ vault, args: "corbeille vide" });
+    await command.run(ask.ctx);
+    assert.match(ask.sent[0].payload.text, /Pour confirmer : yabujin coffre corbeille vide oui/);
+    assert.equal(vault.trash(MEMBER).total, 1);
+    const empty = fakeCommand({ vault, args: "corbeille vide oui" });
+    await command.run(empty.ctx);
+    assert.match(empty.sent[0].payload.text, /Corbeille vidée : 1 objet effacé pour de bon/);
+    assert.equal(vault.trash(MEMBER).total, 0);
+  });
+
+  it("partage un objet en MP à un membre, jamais à quelqu'un qui n'utilise pas le bot", async (t) => {
+    const { vault } = openVault(t);
+    await vault.add(MEMBER, { category: "Recettes", text: "pâtes au pesto" }, member);
+    await vault.add(MEMBER, { category: "Photos", text: "coucher de soleil", images: [{ name: "a.png", data: await picture("#ff8800") }] }, member);
+    const text = fakeCommand({ vault, args: `partage 1 <@${OWNER}> <@${STRANGER}>`, roles: { [STRANGER]: "none" } });
+    await command.run(text.ctx);
+    const toOwner = text.kept.filter((entry) => entry.target.id === `dm-${OWNER}`);
+    assert.equal(toOwner.length, 2);
+    assert.match(toOwner[0].payload, /te partage le n°1 de son coffre \(« Recettes »\)\. Pour le garder dans ton coffre : réponds au message ci-dessous avec yabujin coffre <catégorie>/);
+    assert.equal(toOwner[1].payload, "pâtes au pesto");
+    assert.equal(text.kept.some((entry) => entry.target.id === `dm-${STRANGER}`), false);
+    assert.match(text.sent[0].payload.text, new RegExp(`n°1 envoyé en MP à <@${OWNER}> · pas envoyé à <@${STRANGER}> \\(n'utilise pas le bot\\)`));
+    const image = fakeCommand({ vault, args: `partage 2 <@${OWNER}>` });
+    await command.run(image.ctx);
+    const sentImage = image.kept.find((entry) => entry.files.length);
+    assert.equal(sentImage.files[0].name, "coffre-2.webp");
+    assert.equal(sentImage.payload, "coucher de soleil");
+    const missing = fakeCommand({ vault, args: `partage 9 <@${OWNER}>` });
+    await command.run(missing.ctx);
+    assert.match(missing.sent[0].payload.text, /Rien au n°9/);
+    const self = fakeCommand({ vault, args: `partage 1 <@${MEMBER}>` });
+    await command.run(self.ctx);
+    assert.match(self.sent[0].payload.text, /c'est toi/);
+  });
+
+  it("exporte le coffre en .zip dans les MP, avec un sommaire, mais pas depuis le compte du bot", async (t) => {
+    const { vault } = openVault(t);
+    await vault.add(MEMBER, { category: "Idées", text: "acheter du lait" }, member);
+    await vault.add(MEMBER, { category: "Photos", text: "la plage", images: [{ name: "a.png", data: await picture("#3366ff", 300, 200) }] }, member);
+    await vault.add(MEMBER, { category: "Idées", text: "éphémère", lifetime: 3_600_000 }, member);
+    const { ctx, kept, sent, direct } = fakeCommand({ vault, args: "export" });
+    await command.run(ctx);
+    assert.match(sent[0].payload.text, /Export de ton coffre en cours : 3 objets/);
+    const zips = kept.filter((entry) => entry.files.length);
+    assert.equal(zips.length, 1);
+    assert.equal(zips[0].target, direct);
+    const files = readZip(zips[0].files[0].attachment);
+    assert.deepEqual([...files.keys()].sort(), ["Idées/0001.txt", "Idées/0003.txt", "Photos/0002.webp", "sommaire.txt"]);
+    assert.equal(files.get("Idées/0001.txt").toString("utf8"), "acheter du lait");
+    assert.equal((await sharp(files.get("Photos/0002.webp")).metadata()).width, 300);
+    const summary = files.get("sommaire.txt").toString("utf8");
+    assert.match(summary, /n°2 · Photos · .+ · Photos\/0002\.webp · la plage/);
+    assert.match(summary, /n°3 · Idées · .+ · s'efface le /);
+    assert.match(kept.at(-1).payload.text, /Export fini : 1 fichier \.zip, 3 objets/);
+    const again = fakeCommand({ vault, args: "export" });
+    await command.run(again.ctx);
+    assert.match(again.sent[0].payload.text, /Un export toutes les 10 minutes/);
+    const own = fakeCommand({ vault, author: "999999999999999999", isOwner: true, args: "export" });
+    await command.run(own.ctx);
+    assert.match(own.sent[0].payload.text, /Tout télécharger/);
+  });
+
+  it("exporte une seule catégorie et refuse une catégorie vide", async (t) => {
+    const { vault } = openVault(t);
+    await vault.add(STRANGER, { category: "Idées", text: "une" }, member);
+    await vault.add(STRANGER, { category: "Autres", text: "deux" }, member);
+    const only = fakeCommand({ vault, author: STRANGER, args: "export idées" });
+    await command.run(only.ctx);
+    const files = readZip(only.kept.find((entry) => entry.files.length).files[0].attachment);
+    assert.deepEqual([...files.keys()].sort(), ["Idées/0001.txt", "sommaire.txt"]);
+    const nothing = fakeCommand({ vault, author: OWNER, isOwner: true, args: "export vide" });
+    await command.run(nothing.ctx);
+    assert.match(nothing.sent[0].payload.text, /Rien à exporter dans « vide »/);
+  });
+
+  it("montre l'aide quand le coffre est vide, avec la place et le contact", async (t) => {
+    const { vault } = openVault(t);
+    const { ctx, sent } = fakeCommand({ vault, args: "" });
+    await command.run(ctx);
+    assert.equal(sent[0].payload.card.command, "coffre aide");
+    assert.match(sent[0].payload.text, /Ta place : 0 Mo sur 1 Go/);
+    assert.match(sent[0].payload.text, new RegExp(`contacte Pawel \\(<@${CONTACT}>\\)`));
+  });
+});
+
+describe("archive .zip", () => {
+  it("écrit une archive lisible : noms accentués, texte compressé, image telle quelle", async () => {
+    const { writer, buffer } = memoryZip();
+    await writer.add("Idées/0001.txt", Buffer.from("été 日本"), { compress: true });
+    await writer.add("Photos/0002.bin", Buffer.from([1, 2, 3]), {});
+    await writer.finish();
+    const files = readZip(buffer());
+    assert.equal(files.get("Idées/0001.txt").toString("utf8"), "été 日本");
+    assert.deepEqual([...files.get("Photos/0002.bin")], [1, 2, 3]);
+  });
+
+  it("donne aux catégories nommées comme un périphérique Windows un dossier que Windows sait extraire", async (t) => {
+    const { vault } = openVault(t);
+    for (const category of ["Aux", "con", "NUL", "Lpt1", "Normal"]) {
+      await vault.add(MEMBER, { category, text: `dans ${category}` }, member);
+    }
+    const folders = [];
+    for await (const entry of vault.exportEntries(MEMBER, vault.exportItems(MEMBER))) {
+      if (entry.name.includes("/")) folders.push(entry.name.split("/")[0]);
+    }
+    assert.equal(folders.length, 5);
+    for (const folder of folders) {
+      assert.doesNotMatch(folder, /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i, folder);
+    }
+    assert.ok(folders.includes("Normal"));
+  });
+});
+
+describe("place du coffre", () => {
+  const [command] = vaultCommands;
+
+  it("refuse l'envoi qui dépasse la place, avec la place utilisée et la limite", async (t) => {
+    const { vault } = openVault(t);
+    vault.setQuota(MEMBER, 10);
+    const noisy = await sharp({ create: { width: 1400, height: 1400, channels: 3, noise: { type: "gaussian", mean: 128, sigma: 90 } } }).png().toBuffer();
+    await assert.rejects(async () => {
+      for (let index = 0; index < 24; index += 1) {
+        await vault.add(MEMBER, { category: "Lourd", images: [{ name: `n${index}.png`, data: await sharp(noisy).modulate({ hue: index * 23 }).png().toBuffer() }] }, member);
+      }
+    }, (error) => error instanceof VaultFullError && /^Coffre plein : .+ utilisés sur 10 Mo, et cet envoi pèse .+\.$/.test(error.message));
+    assert.ok(vault.usage(MEMBER).bytes <= 10 * 1024 * 1024);
+    assert.equal((await vault.add(OWNER, { category: "Lourd", images: [{ name: "o.png", data: noisy }] }, owner)).added.length, 1);
+  });
+
+  it("dit au membre de contacter Pawel quand son coffre est plein ou presque", async () => {
+    const full = {
+      categories: () => [],
+      usage: () => ({ items: 9, bytes: 1024 ** 3, maxBytes: 1024 ** 3, custom: false, nearlyFull: true }),
+      add: async () => {
+        throw new VaultFullError("Coffre plein : 1 Go utilisés sur 1 Go, et cet envoi pèse 1 Ko.", { used: 1024 ** 3, limit: 1024 ** 3 });
+      },
+    };
+    const { ctx, sent } = fakeCommand({ vault: full, args: "idées un texte de plus" });
+    await command.run(ctx);
+    assert.equal(sent[0].payload.text.includes(`Coffre plein : 1 Go utilisés sur 1 Go, et cet envoi pèse 1 Ko. Pour plus de place, contacte Pawel (<@${CONTACT}>).`), true);
+    const nearly = view.vaultAdded({ added: [{ number: 4, kind: "text" }], skipped: [], category: "idées", usage: { items: 4, bytes: 950 * 1024 ** 2, maxBytes: 1024 ** 3, nearlyFull: true }, contact: { id: CONTACT, name: "Pawel" } });
+    assert.match(nearly.text, new RegExp(`950 Mo sur 1 Go \\(93 %\\) · bientôt plein : contacte Pawel \\(<@${CONTACT}>\\) pour plus de place`));
+  });
+
+  it("laisse les owners et Pawel agrandir un coffre, pas les membres", async (t) => {
+    const { vault } = openVault(t);
+    const show = fakeCommand({ vault, args: "place" });
+    await command.run(show.ctx);
+    assert.match(show.sent[0].payload.text, /Ton coffre : 0 Mo sur 1 Go \(0 %\) · 0 objet · plus de place : contacte Pawel/);
+    const sneaky = fakeCommand({ vault, args: `place <@${MEMBER}> 50go` });
+    await command.run(sneaky.ctx);
+    assert.match(sneaky.sent[0].payload.text, /Seuls les owners et Pawel peuvent changer la place/);
+    const pawel = fakeCommand({ vault, author: CONTACT, args: `place <@${MEMBER}> 5go` });
+    await command.run(pawel.ctx);
+    assert.match(pawel.sent[0].payload.text, new RegExp(`Coffre de <@${MEMBER}> : 5 Go`));
+    assert.equal(vault.usage(MEMBER).maxBytes, 5 * 1024 ** 3);
+    assert.equal(vault.usage(MEMBER).custom, true);
+    const viaMention = fakeCommand({ vault, author: CONTACT, args: `<@${MEMBER}> place` });
+    await command.run(viaMention.ctx);
+    assert.match(viaMention.sent[0].payload.text, /5 Go \(0 %\) \(place agrandie\)/);
+    const peek = fakeCommand({ vault, author: CONTACT, args: `<@${MEMBER}> liste` });
+    await command.run(peek.ctx);
+    assert.match(peek.notices[0].fail, /Chacun son coffre/);
+    const boss = fakeCommand({ vault, author: OWNER, isOwner: true, args: `place <@${MEMBER}> défaut` });
+    await command.run(boss.ctx);
+    assert.match(boss.sent[0].payload.text, /1 Go \(place par défaut\)/);
+    assert.equal(vault.usage(MEMBER).custom, false);
+    const wrong = fakeCommand({ vault, author: OWNER, isOwner: true, args: `place <@${MEMBER}> beaucoup` });
+    await command.run(wrong.ctx);
+    assert.match(wrong.sent[0].payload.text, /Taille illisible/);
+  });
+
+  it("lit les tailles en Go, Mo ou To et les écrit en français", () => {
+    assert.equal(parseSize("2go"), 2048);
+    assert.equal(parseSize("1,5 Go"), 1536);
+    assert.equal(parseSize("500mo"), 500);
+    assert.equal(parseSize("défaut"), null);
+    assert.throws(() => parseSize("5mo"), /hors limites/);
+    assert.throws(() => parseSize("2to"), /hors limites/);
+    assert.equal(sizeLabel(0), "0 Mo");
+    assert.equal(sizeLabel(1536 * 1024 * 1024), "1,5 Go");
+    assert.equal(sizeLabel(1024 ** 4), "1 To");
   });
 });
 
@@ -386,10 +779,40 @@ describe("coffre dans le panneau", () => {
     assert.equal((await action("vault.lock", { owner: MEMBER, category: "Mèmes" })).status, 200);
     assert.equal(vault.categories(MEMBER)[0].locked, LOCK.owner);
     assert.equal((await action("vault.unlock", { owner: MEMBER, category: "Mèmes" })).status, 200);
-    assert.equal((await action("vault.remove", { owner: MEMBER, number: 1 })).status, 200);
+    const removed = await action("vault.remove", { owner: MEMBER, number: 1 });
+    assert.match(removed.json.message, /mis à la corbeille pour 30 jours/);
     assert.equal(vault.usage(MEMBER).items, 0);
+    const trash = await get(`/api/vault/items?owner=${MEMBER}&trash=1`);
+    assert.equal(trash.json.trash, true);
+    assert.equal(trash.json.items[0].number, 1);
+    assert.equal(trash.json.items[0].file, undefined);
+    assert.equal((await get(`/api/vault/file/${MEMBER}/1/mini`)).status, 200);
+    assert.equal((await action("vault.dropCategory", { owner: MEMBER, category: "Mèmes" })).status, 400);
+    assert.match((await action("vault.restore", { owner: MEMBER, number: 1 })).json.message, /n°1 remis dans « Mèmes »/);
+    await action("vault.remove", { owner: MEMBER, number: 1 });
+    assert.match((await action("vault.emptyTrash", { owner: MEMBER })).json.message, /Corbeille vidée : 1 objet effacé/);
+    assert.equal((await action("vault.emptyTrash", { owner: MEMBER })).status, 400);
     assert.equal((await action("vault.dropCategory", { owner: MEMBER, category: "Mèmes" })).status, 200);
     const refused = await action("vault.addText", { category: "Notes", text: "" });
     assert.equal(refused.status, 400);
+    const timed = await action("vault.addText", { category: "Notes", text: "éphémère", lifetime: 3_600_000 });
+    assert.equal(timed.status, 200);
+    assert.ok(vault.get(OWNER, 3).expiresAt > Date.now());
+  });
+
+  it("télécharge tout un coffre en .zip, ou une seule catégorie", async () => {
+    const whole = await get(`/api/vault/export/${OWNER}`);
+    assert.equal(whole.status, 200);
+    assert.equal(whole.headers["content-type"], "application/zip");
+    assert.match(whole.headers["content-disposition"], /^attachment; filename="coffre-\d{4}-\d{2}-\d{2}\.zip"$/);
+    const files = readZip(whole.raw);
+    assert.ok(files.has("Captures/0001.webp"));
+    assert.ok(files.has("Notes/0002.txt"));
+    assert.ok(files.has("sommaire.txt"));
+    const notes = readZip((await get(`/api/vault/export/${OWNER}?category=Notes`)).raw);
+    assert.deepEqual([...notes.keys()].sort(), ["Notes/0002.txt", "Notes/0003.txt", "sommaire.txt"]);
+    assert.equal((await get(`/api/vault/export/${MEMBER}`)).status, 404);
+    assert.equal((await get(`/api/vault/export/${OWNER}?category=${encodeURIComponent("<x>")}`)).status, 400);
+    assert.equal((await call({ route: `/api/vault/export/${OWNER}` })).status, 401);
   });
 });

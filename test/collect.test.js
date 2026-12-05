@@ -96,6 +96,82 @@ describe("collecte des pseudos", () => {
     assert.equal(existsSync(`${pendingFile}.illisible`), true);
   });
 
+  it("garde le fichier d'attente tant que la base refuse encore d'écrire", (t) => {
+    const { db, folder } = temporaryDatabase(t);
+    const pendingFile = path.join(folder, "attente.json");
+    const first = new NameBook({ db, pendingFile });
+    db.exec("CREATE TEMP TRIGGER refuse BEFORE INSERT ON names BEGIN SELECT RAISE(ABORT, 'base occupée'); END");
+    first.record(user(MEMBER, "tenace"), null, "voice");
+    assert.equal(first.close(), 1);
+    const second = new NameBook({ db, pendingFile });
+    assert.equal(existsSync(pendingFile), true);
+    assert.equal(second.pendingCount, 1);
+    db.exec("DROP TRIGGER refuse");
+    assert.equal(second.retryPending(), true);
+    assert.equal(existsSync(pendingFile), false);
+    assert.equal(second.history(MEMBER)[0].value, "tenace");
+  });
+
+  it("garde la corbeille dans la base, même après un redémarrage", (t) => {
+    const { db } = temporaryDatabase(t);
+    const first = new NameBook({ db });
+    first.record(user(MEMBER, "efface", "Effacé"), null, "voice");
+    assert.equal(first.clear(MEMBER), 2);
+    const second = new NameBook({ db });
+    assert.equal(second.trash.count, 2);
+    assert.equal(second.undo(), 2);
+    assert.deepEqual(second.history(MEMBER).map((entry) => [entry.value, entry.source]).sort(), [["Effacé", "voice"], ["efface", "voice"]]);
+    assert.equal(second.trash, null);
+    assert.equal(new NameBook({ db }).trash, null);
+  });
+
+  it("garde l'ancienne corbeille quand une suppression ne trouve rien", (t) => {
+    const { db } = temporaryDatabase(t);
+    const names = new NameBook({ db });
+    names.record(user(MEMBER, "premier"), null, "message");
+    names.clear(MEMBER);
+    assert.equal(names.clear(OWNER), 0);
+    assert.throws(() => names.removeMatching({ q: "introuvable" }), /Plus rien ne correspond/);
+    assert.throws(() => names.removeEntries([{ id: 99, userId: OWNER }]), /déjà été supprimés/);
+    assert.equal(names.trash.count, 1);
+  });
+
+  it("supprime par filtre sans nombre attendu et refuse un tri inconnu sans planter", (t) => {
+    const { db } = temporaryDatabase(t);
+    const names = new NameBook({ db });
+    for (let index = 0; index < 40; index += 1) names.record(user(`7000000000000000${String(index).padStart(2, "0")}`, `lot${index}`), null, "typing");
+    assert.equal(names.explore({}, { sort: "nimporte; DROP TABLE names" }).total, 40);
+    assert.equal(names.removeMatching({ source: "typing" }), 40);
+    assert.equal(names.explore({}).total, 0);
+    assert.equal(names.undo(), 40);
+  });
+
+  it("annuler l'oubli d'une personne ignorée la relâche aussi", (t) => {
+    const { db } = temporaryDatabase(t);
+    const names = new NameBook({ db });
+    names.record(user(MEMBER, "discret"), null, "message");
+    assert.equal(names.ignore(MEMBER), 1);
+    assert.equal(names.record(user(MEMBER, "revenu"), null, "message"), false);
+    assert.equal(names.isIgnored(MEMBER), true);
+    assert.equal(names.undo(), 1);
+    assert.equal(names.isIgnored(MEMBER), false);
+    assert.equal(names.record(user(MEMBER, "revenu"), null, "message"), true);
+  });
+
+  it("n'écrit pas les relevés en attente d'une personne ignorée", (t) => {
+    const { db, folder } = temporaryDatabase(t);
+    const pendingFile = path.join(folder, "attente.json");
+    const names = new NameBook({ db, pendingFile });
+    db.exec("CREATE TEMP TRIGGER refuse BEFORE INSERT ON names BEGIN SELECT RAISE(ABORT, 'base occupée'); END");
+    names.record(user(MEMBER, "attend"), null, "message");
+    names.record(user(OWNER, "aussi"), null, "message");
+    db.exec("DROP TRIGGER refuse");
+    names.ignore(MEMBER);
+    assert.equal(names.retryPending(), true);
+    assert.deepEqual(names.history(MEMBER), []);
+    assert.equal(names.history(OWNER)[0].value, "aussi");
+  });
+
   it("scanne par lots et retient le dernier scan", async (t) => {
     const { db } = temporaryDatabase(t);
     const names = new NameBook({ db });
@@ -264,6 +340,38 @@ describe("collecte synchronisée entre comptes", () => {
     collection.attach(client, "compte 3");
     collection.detach(client);
     assert.deepEqual(collection.status().accounts, []);
+  });
+
+  it("débranche ses écouteurs avec le compte et ne s'attache jamais deux fois", (t) => {
+    const { db } = temporaryDatabase(t);
+    const names = new NameBook({ db });
+    const collection = createCollection({ names });
+    t.after(() => collection.stop());
+    const client = fakeClient();
+    const account = collection.attach(client, "compte 1");
+    assert.equal(collection.attach(client, "compte 1 bis"), account);
+    assert.equal(client.listenerCount("messageCreate"), 1);
+    client.emit("messageCreate", { author: user(MEMBER, "compte") });
+    assert.equal(collection.status().accounts[0].received, 1);
+    collection.detach(client);
+    assert.deepEqual(client.eventNames(), []);
+    client.emit("messageCreate", { author: user(OWNER, "apres") });
+    assert.deepEqual(names.history(OWNER), []);
+  });
+
+  it("compte un lot de membres reçu de Discord comme un événement", (t) => {
+    const { db } = temporaryDatabase(t);
+    const collection = createCollection({ names: new NameBook({ db }) });
+    t.after(() => collection.stop());
+    const client = fakeClient();
+    collection.attach(client, "compte 1");
+    const guild = guildWith("900000000000000001", "Dojo", [[user(MEMBER, "lot"), null]]);
+    client.emit("guildMembersChunk", guild.members.cache);
+    client.emit("guildMembersChunk", new Map());
+    const [account] = collection.status().accounts;
+    assert.equal(account.received, 1);
+    assert.equal(account.written, 1);
+    assert.ok(account.lastEventAt > 0);
   });
 });
 

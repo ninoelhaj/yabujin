@@ -1,5 +1,6 @@
 import { isPrivateCall, requestCallState } from "../calls.js";
 import { sanitizeQuery } from "../security/sanitize.js";
+import { sizeLabel } from "../vault.js";
 
 const SNOWFLAKE = /^\d{15,21}$/;
 const SEEK_LIMIT = 24 * 3_600;
@@ -8,6 +9,7 @@ const HOUR_MS = 3_600_000;
 const CALL_SYNC_MS = 1_500;
 const CALL_SYNC_STEP_MS = 150;
 const MAX_CALL_PROBES = 10;
+const SAFE_DELETE = 1_000;
 const INTERNAL_ERRORS = new Set(["TypeError", "ReferenceError", "RangeError", "SyntaxError"]);
 
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -271,6 +273,57 @@ export function createActions({ fleet, access, guard, screen, maxVolume, restart
       log("noms oubliés", `${id} · ${removed}`);
       return `${removed} nom${removed > 1 ? "s" : ""} oublié${removed > 1 ? "s" : ""}.`;
     },
+    "collect.removeEntries"(payload) {
+      if (!collect?.names) throw new ActionError("Collecte indisponible.");
+      try {
+        const removed = collect.names.removeEntries(payload?.entries);
+        log("noms supprimés", `${removed} sélectionné${removed > 1 ? "s" : ""}`);
+        return `${removed} nom${removed > 1 ? "s" : ""} supprimé${removed > 1 ? "s" : ""}.`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    async "collect.removeMatching"(payload) {
+      if (!collect?.names) throw new ActionError("Collecte indisponible.");
+      const filters = payload?.filters && typeof payload.filters === "object" ? payload.filters : {};
+      const all = payload?.all === true;
+      try {
+        if (collect.names.countMatching(filters) > SAFE_DELETE && collect.backups) {
+          const saved = await collect.backups.run();
+          if (!saved) throw new ActionError("Sauvegarde de sécurité ratée : rien n'a été supprimé.");
+          log("sauvegarde avant suppression", saved.file);
+        }
+        const removed = collect.names.removeMatching(filters, { expected: payload?.expected, all });
+        log(all ? "collecte vidée" : "résultats supprimés", `${removed} nom${removed > 1 ? "s" : ""}`);
+        return `${removed} nom${removed > 1 ? "s" : ""} supprimé${removed > 1 ? "s" : ""}.`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    "collect.undo"() {
+      if (!collect?.names) throw new ActionError("Collecte indisponible.");
+      try {
+        const restored = collect.names.undo();
+        log("suppression annulée", `${restored} nom${restored > 1 ? "s" : ""} remis`);
+        return `${restored} nom${restored > 1 ? "s" : ""} remis.`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    "collect.ignore"(payload) {
+      if (!collect?.names) throw new ActionError("Collecte indisponible.");
+      const id = userId(payload);
+      const removed = collect.names.ignore(id);
+      log("ne plus relever", `${id} · ${removed} nom${removed > 1 ? "s" : ""} oublié${removed > 1 ? "s" : ""}`);
+      return `Plus jamais relevé${removed ? ` · ${removed} nom${removed > 1 ? "s" : ""} oublié${removed > 1 ? "s" : ""}` : ""}.`;
+    },
+    "collect.unignore"(payload) {
+      if (!collect?.names) throw new ActionError("Collecte indisponible.");
+      const id = userId(payload);
+      if (!collect.names.unignore(id)) throw new ActionError("Cette personne n'était pas ignorée.");
+      log("relevé de nouveau", id);
+      return "Ses noms seront de nouveau relevés.";
+    },
     async "images.restore"(payload) {
       if (!images) throw new ActionError("Gestion des images indisponible.");
       try {
@@ -311,7 +364,8 @@ export function createActions({ fleet, access, guard, screen, maxVolume, restart
       const ownerId = vault.holder();
       if (!ownerId) throw new ActionError("Aucun owner pour ce coffre : renseigne OWNER_IDS.");
       try {
-        const result = await vault.store.add(ownerId, { category: payload?.category, text: payload?.text }, { isOwner: true });
+        const lifetime = Number(payload?.lifetime) || null;
+        const result = await vault.store.add(ownerId, { category: payload?.category, text: payload?.text, lifetime }, { isOwner: true });
         log("coffre · texte rangé", result.category);
         return `Texte rangé dans « ${result.category} » (n°${result.added[0].number}).`;
       } catch (error) {
@@ -323,8 +377,31 @@ export function createActions({ fleet, access, guard, screen, maxVolume, restart
       const ownerId = userId({ id: payload?.owner });
       try {
         const removed = await vault.store.remove(ownerId, Number(payload?.number), { isOwner: true });
-        log("coffre · supprimé", `n°${removed.number} · ${removed.category}`);
-        return `n°${removed.number} supprimé.`;
+        log("coffre · corbeille", `n°${removed.number} · ${removed.category}`);
+        return `n°${removed.number} mis à la corbeille pour 30 jours.`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    async "vault.restore"(payload) {
+      if (!vault) throw new ActionError("Coffre coupé.");
+      const ownerId = userId({ id: payload?.owner });
+      try {
+        const item = await vault.store.restore(ownerId, Number(payload?.number), { isOwner: true });
+        log("coffre · restauré", `n°${item.number} · ${item.category}`);
+        return `n°${item.number} remis dans « ${item.category} ».`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    async "vault.emptyTrash"(payload) {
+      if (!vault) throw new ActionError("Coffre coupé.");
+      const ownerId = userId({ id: payload?.owner });
+      try {
+        const done = await vault.store.emptyTrash(ownerId);
+        if (!done.count) throw new ActionError("La corbeille est déjà vide.");
+        log("coffre · corbeille vidée", `${ownerId} · ${done.count}`);
+        return `Corbeille vidée : ${done.count} objet${done.count > 1 ? "s" : ""} effacé${done.count > 1 ? "s" : ""}, ${sizeLabel(done.bytes)} libérés.`;
       } catch (error) {
         throw userFacing(error);
       }
@@ -347,6 +424,19 @@ export function createActions({ fleet, access, guard, screen, maxVolume, restart
         const done = vault.store.unlock(ownerId, String(payload?.category ?? ""), { isOwner: true });
         log("coffre · déverrou", done.label);
         return `« ${done.label} » déverrouillée.`;
+      } catch (error) {
+        throw userFacing(error);
+      }
+    },
+    "vault.setQuota"(payload) {
+      if (!vault) throw new ActionError("Coffre coupé.");
+      const ownerId = userId({ id: payload?.owner });
+      const megabytes = payload?.megabytes === null || payload?.megabytes === undefined || payload?.megabytes === "" ? null : Number(payload.megabytes);
+      try {
+        const usage = vault.store.setQuota(ownerId, megabytes, "dashboard");
+        const size = sizeLabel(usage.maxBytes);
+        log("coffre · place", `${ownerId} · ${size}`);
+        return `Place du coffre : ${size}${megabytes === null ? " (par défaut)" : ""}.`;
       } catch (error) {
         throw userFacing(error);
       }
